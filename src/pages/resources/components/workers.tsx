@@ -1,3 +1,4 @@
+import { currentOrganizationIdAtom } from '@/atoms/user';
 import { PaginationKey, TABLE_SORT_DIRECTIONS } from '@/config/settings';
 import useTableFetch from '@/hooks/use-table-fetch';
 import PageBox from '@/pages/_components/page-box';
@@ -7,6 +8,7 @@ import useAddWorker from '@/pages/cluster-management/hooks/use-add-worker';
 import { useQueryClusterList } from '@/pages/cluster-management/services/use-query-cluster-list';
 import useNoResourceResult from '@/pages/llmodels/hooks/use-no-resource-result';
 import useGranfanaLink from '@/pages/resources/hooks/use-grafana-link';
+import { isSharedResource } from '@/utils/shared-resource';
 import {
   DeleteModal,
   FilterBar,
@@ -16,6 +18,7 @@ import {
 import { useIntl } from '@umijs/max';
 import { useMemoizedFn } from 'ahooks';
 import { message } from 'antd';
+import { useAtomValue } from 'jotai';
 import { useEffect, useState } from 'react';
 import {
   WORKERS_API,
@@ -92,12 +95,17 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
     open: false,
     data: {} as ListItem
   });
+  const currentOrganizationId = useAtomValue(currentOrganizationIdAtom);
+  // `list` is every cluster the Org works on (filters, the cluster column);
+  // `ownList` drops the shared ones, which a worker cannot be added to.
   const [clusterData, setClusterData] = useState<{
     list: Global.BaseOption<number, ClusterListItem>[];
+    ownList: Global.BaseOption<number, ClusterListItem>[];
     loading: boolean;
     data: Record<number, string>;
   }>({
     list: [],
+    ownList: [],
     loading: false,
     data: {}
   });
@@ -117,20 +125,22 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
   });
   const { handleAddWorker, checkDefaultCluster, AddWorkerModal, setStepList } =
     useAddWorker({
-      clusterList: clusterData.list,
+      clusterList: clusterData.ownList,
       clusterLoading: clusterData.loading
     });
 
   const getClusterList = async () => {
     try {
-      // Own-org clusters only (mine=true). A worker can only join a cluster
-      // its org owns, so another org's cluster (e.g. the Default org's
-      // "shared with everyone" clusters) must not be offered in the picker.
-      // The worker list is owner-scoped too, so this list also covers every
-      // cluster the table's name column can reference.
+      // Own-org clusters (mine=true) plus the clusters the Org holds GPUs
+      // on (include_allocated=true): together they cover every cluster the
+      // worker list can reference. Another org's cluster reached through a
+      // plain grant (e.g. the Default org's "shared with everyone"
+      // clusters) stays out. A worker can only join a cluster its org
+      // owns, so the add-worker picker gets the owned ones alone.
       const params = {
         page: -1,
-        mine: true
+        mine: true,
+        include_allocated: true
       };
       const items = await fetchClusterList(params);
       const clusterMap = items?.reduce(
@@ -146,16 +156,21 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
         id: item.id,
         state: item.state,
         is_default: item.is_default,
-        provider: item.provider
+        provider: item.provider,
+        owner_principal_id: item.owner_principal_id
       }));
       setClusterData({
         list,
+        ownList: list?.filter(
+          (item: any) => !isSharedResource(item, currentOrganizationId)
+        ),
         loading: false,
         data: clusterMap
       });
     } catch (error) {
       setClusterData({
         list: [],
+        ownList: [],
         loading: false,
         data: {}
       });
@@ -264,7 +279,7 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
   });
 
   const handleOnAddWorker = () => {
-    const targetCluster = checkDefaultCluster(clusterData.list);
+    const targetCluster = checkDefaultCluster(clusterData.ownList);
     if (targetCluster) {
       handleAddWorker(targetCluster as ClusterListItem, true);
     } else {
@@ -320,6 +335,14 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
     fetchLabelOptions(queryParams.cluster_id);
   };
 
+  // Shared workers accept no writes, and the table cannot exempt single
+  // rows from selection; when every row is shared, offer no selection.
+  const tableSelection = dataSource.dataList.some(
+    (item: ListItem) => !isSharedResource(item, currentOrganizationId)
+  )
+    ? rowSelection
+    : undefined;
+
   const columns = useWorkerColumns({
     clusterData,
     loadend: dataSource.loadend,
@@ -366,7 +389,7 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
           handleSelectChange={handleClusterChange}
           handleClickPrimary={handleOnAddWorker}
           handleInputChange={handleNameChange}
-          rowSelection={rowSelection}
+          rowSelection={tableSelection}
           selectOptions={clusterData.list}
           right={
             source === 'clusterDetail' ? (
@@ -376,7 +399,7 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
                 handleDeleteByBatch={handleDeleteBatch}
                 handleUpdateLabelsByBatch={handleUpdateLabelsByBatch}
                 handleClickPrimary={handleOnAddWorker}
-                rowSelection={rowSelection}
+                rowSelection={tableSelection}
                 MonitorButton={ActionButton()}
               ></WorkerRightActions>
             )
@@ -402,7 +425,7 @@ const Workers: React.FC<WorkersProps> = ({ clusterId, source }) => {
           // wrap-happy labels column — sets the `fr` unit for every track, which
           // blows the table up to ~3.4x the width it actually needs.
           scroll={{ x: true }}
-          rowSelection={source === 'clusterDetail' ? undefined : rowSelection}
+          rowSelection={source === 'clusterDetail' ? undefined : tableSelection}
           empty={noResourceResult}
           // Matches the `<NoResult minHeight>` inside `noResourceResult` so the
           // first-load spinner, the empty state and the eventual rows occupy

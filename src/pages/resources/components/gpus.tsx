@@ -55,7 +55,14 @@ const GPUList: React.FC<GPUListProps> = ({ clusterId, source }) => {
 
   const getClusterList = async () => {
     try {
-      const items = await fetchClusterList({ page: -1 });
+      // The clusters this Org's GPUs live on: those it owns, plus those it
+      // holds GPU allocations on. A plain cluster grant (e.g. the Default
+      // org's "shared with everyone" clusters) lists no GPU of this Org.
+      const items = await fetchClusterList({
+        page: -1,
+        mine: true,
+        include_allocated: true
+      });
       const list = items?.map((item) => ({
         label: item.name,
         value: item.id

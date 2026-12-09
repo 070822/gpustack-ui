@@ -57,6 +57,9 @@ export default {
   'common.button.viewevent': 'View Events',
   'common.button.recreate': 'Recreate',
   'common.table.operation': 'Operations',
+  'common.tag.shared': 'Shared',
+  'common.tag.shared.tips':
+    'GPUs of this resource are allocated to your organization. You can deploy onto them, but the resource is managed by its owner.',
   'common.table.rowNumber': 'No.',
   'common.table.columnSettings': 'Column Settings',
   'common.table.resizeColumn': 'Resize column',

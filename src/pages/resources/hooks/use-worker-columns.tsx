@@ -1,8 +1,10 @@
 import { systemConfigAtom } from '@/atoms/system';
-import { GPUStackVersionAtom } from '@/atoms/user';
+import { currentOrganizationIdAtom, GPUStackVersionAtom } from '@/atoms/user';
 import { tableSorter } from '@/config/settings';
+import SharedTag from '@/pages/_components/shared-tag';
 import { usePluginListColumns } from '@/plugins/list-extra-columns';
 import { convertFileSize } from '@/utils';
+import { isSharedResource } from '@/utils/shared-resource';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -278,6 +280,7 @@ const useWorkerColumns = ({
   const intl = useIntl();
   const systemConfig = useAtomValue(systemConfigAtom);
   const [version] = useAtom(GPUStackVersionAtom);
+  const currentOrganizationId = useAtomValue(currentOrganizationIdAtom);
   const pluginCols = usePluginListColumns('workers');
 
   const renderIP = (text: string, record: ListItem) => {
@@ -453,6 +456,7 @@ const useWorkerColumns = ({
               <span className="name-text">{text}</span>
             </AutoTooltip>
             {renderVersionInfo(record)}
+            {isSharedResource(record, currentOrganizationId) && <SharedTag />}
           </div>
         )
       },
@@ -609,15 +613,19 @@ const useWorkerColumns = ({
         hideable: false,
         resizable: false,
         width: 150,
-        render: (_text: any, record: ListItem) => (
-          <DropdownButtons
-            items={setActions(record)}
-            onSelect={(val) => handleSelect(val, record)}
-          />
-        )
+        render: (_text: any, record: ListItem) =>
+          // A shared worker is managed by its cluster's owner: none of the
+          // row actions would be accepted for this organization.
+          isSharedResource(record, currentOrganizationId) ? null : (
+            <DropdownButtons
+              items={setActions(record)}
+              onSelect={(val) => handleSelect(val, record)}
+            />
+          )
       }
     ];
   }, [
+    currentOrganizationId,
     intl,
     sortOrder,
     clusterData,

@@ -9,7 +9,7 @@ export interface WorkerRightActionsProps {
   handleUpdateLabelsByBatch: () => void;
   handleClickPrimary?: () => void;
   MonitorButton?: React.ReactNode;
-  rowSelection: {
+  rowSelection?: {
     selectedRowKeys: React.Key[];
   };
 }

@@ -57,6 +57,9 @@ export default {
   'common.button.viewevent': 'Просмотр событий',
   'common.button.recreate': 'Пересоздать',
   'common.table.operation': 'Действия',
+  'common.tag.shared': 'Общий',
+  'common.tag.shared.tips':
+    'GPU этого ресурса выделены вашей организации. Вы можете развертывать на них модели, но ресурсом управляет его владелец.',
   'common.table.rowNumber': '№',
   'common.table.columnSettings': 'Настройки столбцов',
   'common.table.resizeColumn': 'Изменить ширину столбца',

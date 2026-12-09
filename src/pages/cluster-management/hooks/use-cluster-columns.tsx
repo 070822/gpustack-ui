@@ -1,8 +1,11 @@
 // columns.ts
 import { systemConfigAtom } from '@/atoms/system';
+import { currentOrganizationIdAtom } from '@/atoms/user';
 import { tableSorter } from '@/config/settings';
+import SharedTag from '@/pages/_components/shared-tag';
 import { getGPUStackPlugin } from '@/plugins';
 import { usePluginListColumns } from '@/plugins/list-extra-columns';
+import { isSharedResource } from '@/utils/shared-resource';
 import { StarFilled } from '@ant-design/icons';
 import {
   AutoTooltip,
@@ -105,6 +108,7 @@ const useClusterColumns = (
 ): SealColumnProps[] => {
   const intl = useIntl();
   const systemConfig = useAtomValue(systemConfigAtom);
+  const currentOrganizationId = useAtomValue(currentOrganizationIdAtom);
   const pluginCols = usePluginListColumns('clusters');
   // The cluster name is plain text: there is no cluster-detail page
   // to route into. A plugin may still contribute extra row actions
@@ -197,6 +201,7 @@ const useClusterColumns = (
                 />
               </Tooltip>
             )}
+            {isSharedResource(record, currentOrganizationId) && <SharedTag />}
           </>
         )
       },
@@ -274,17 +279,20 @@ const useClusterColumns = (
         hideable: false,
         resizable: false,
         width: 150,
-        render: (value: string, record: ClusterListItem) => (
-          <DropdownButtons
-            items={setActionsItems(record)}
-            onSelect={(val: string, item: any) =>
-              handleSelect(val, record, item)
-            }
-          ></DropdownButtons>
-        )
+        render: (value: string, record: ClusterListItem) =>
+          // A shared cluster is managed by its owner: none of the row
+          // actions would be accepted for this organization.
+          isSharedResource(record, currentOrganizationId) ? null : (
+            <DropdownButtons
+              items={setActionsItems(record)}
+              onSelect={(val: string, item: any) =>
+                handleSelect(val, record, item)
+              }
+            ></DropdownButtons>
+          )
       }
     ];
-  }, [handleSelect, intl, pluginCols, actionList]);
+  }, [handleSelect, intl, pluginCols, actionList, currentOrganizationId]);
 };
 
 export default useClusterColumns;

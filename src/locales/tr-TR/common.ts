@@ -57,6 +57,9 @@ export default {
   'common.button.viewevent': 'Olayları Görüntüle',
   'common.button.recreate': 'Yeniden Oluştur',
   'common.table.operation': 'İşlemler',
+  'common.tag.shared': 'Paylaşılan',
+  'common.tag.shared.tips':
+    "Bu kaynağın GPU'ları kuruluşunuza ayrılmıştır. Bunlara model dağıtabilirsiniz, ancak kaynağı sahibi yönetir.",
   'common.table.rowNumber': 'No.',
   'common.table.columnSettings': 'Sütun Ayarları',
   'common.table.resizeColumn': 'Sütun genişliğini ayarla',

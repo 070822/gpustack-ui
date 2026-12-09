@@ -26,6 +26,7 @@ export const useQueryClusterList = (options?: { useStateData?: boolean }) => {
       page: number;
       perPage?: number;
       mine?: boolean;
+      include_allocated?: boolean;
       gpu_instance_enabled?: boolean;
     }) => {
       axiosTokenRef.current?.cancel();

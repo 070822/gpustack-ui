@@ -54,6 +54,9 @@ export default {
   'common.button.viewlog': '查看日志',
   'common.button.viewevent': '查看事件',
   'common.table.operation': '操作',
+  'common.tag.shared': '共享',
+  'common.tag.shared.tips':
+    '该资源上有 GPU 分配给了你的组织。你可以在这些 GPU 上部署模型，但资源由其所有者管理。',
   'common.table.rowNumber': '序号',
   'common.table.columnSettings': '列设置',
   'common.table.resizeColumn': '调整列宽',

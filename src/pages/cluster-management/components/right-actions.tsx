@@ -10,7 +10,7 @@ export interface RightActionsProps {
   handleDeleteByBatch: () => void;
   handleClickPrimary?: () => void;
   MonitorButton?: React.ReactNode;
-  rowSelection: {
+  rowSelection?: {
     selectedRowKeys: React.Key[];
   };
 }
@@ -46,7 +46,7 @@ const RightActions: React.FC<RightActionsProps> = ({
       >
         <span>
           {intl.formatMessage({ id: 'common.button.delete' })}
-          {rowSelection?.selectedRowKeys?.length > 0 && (
+          {(rowSelection?.selectedRowKeys?.length ?? 0) > 0 && (
             <span>({rowSelection?.selectedRowKeys?.length})</span>
           )}
         </span>

@@ -57,6 +57,9 @@ export default {
   'common.button.viewevent': 'イベントを表示',
   'common.button.recreate': '再作成',
   'common.table.operation': '操作',
+  'common.tag.shared': '共有',
+  'common.tag.shared.tips':
+    'このリソースの GPU があなたの組織に割り当てられています。これらの GPU にモデルをデプロイできますが、リソースは所有者が管理します。',
   'common.table.rowNumber': 'No.',
   'common.table.columnSettings': '列の設定',
   'common.table.resizeColumn': '列幅を調整',

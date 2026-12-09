@@ -255,7 +255,10 @@ export const useGenerateWorkerOptions = () => {
         // Default org's "shared with everyone" clusters). The worker
         // cascader on this page is already own-org via the owner-scoped
         // worker list.
-        mine: true
+        mine: true,
+        // Plus the clusters the org holds GPUs on: it deploys onto those
+        // cards, and the scheduler keeps it on them.
+        include_allocated: true
       })
     ]);
     const workerList = workerRes.items || ([] as WorkerListItem[]);
@@ -329,7 +332,10 @@ export default function useFormInitialValues() {
         // tenant can't deploy onto another org's infrastructure. Platform
         // admin in the "All" view bypasses this and is scoped instead by
         // the org picker (see basic.tsx).
-        mine: true
+        mine: true,
+        // Plus the clusters the org holds GPUs on: it deploys onto those
+        // cards, and the scheduler keeps it on them.
+        include_allocated: true
       });
       const list = (response.items || []).map((item) => ({
         label: item.name,
