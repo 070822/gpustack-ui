@@ -1,3 +1,4 @@
+import PluginExtraFields from '@/components/plugin-extra-fields';
 import { getDocumentationUrl } from '@/utils/documentation';
 import { AutoComplete, ListInput } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
@@ -15,6 +16,10 @@ import {
   conflictingExternalLBParameters,
   hasConflictingExternalLB
 } from '../constants/backend-parameters/vllm';
+import {
+  mergeImportedEnv,
+  mergeImportedParameters
+} from '../utils/merge-imported-parameters';
 
 // ListInput owns adding, removing and pasting rows; each input owns its status.
 const ParameterInput = ({
@@ -160,68 +165,102 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
     onValuesChange?.({}, form.getFieldsValue());
   };
 
+  // A plugin may offer to read parameters and variables out of a pasted
+  // launch command. They land in this section's own pair of fields: the
+  // model's, or the role's when the list is rendered for a role.
+  const handleImport = (imported: {
+    parameters: string[];
+    env: Record<string, string>;
+  }) => {
+    form.setFieldValue(
+      path('backend_parameters'),
+      mergeImportedParameters(
+        form.getFieldValue(path('backend_parameters')),
+        imported.parameters
+      )
+    );
+    form.setFieldValue(
+      path('env'),
+      mergeImportedEnv(form.getFieldValue(path('env')), imported.env)
+    );
+    onValuesChange?.({}, form.getFieldsValue());
+    form.validateFields([path('backend_parameters')]).catch(() => undefined);
+  };
+
   return (
-    <Form.Item<FormData>
-      name={path('backend_parameters')}
-      dependencies={['env', 'roles', 'disaggregation']}
-      rules={[
-        {
-          validator: async (_, value) => {
-            if (validateManagedLB && hasConflictingExternalLB(value))
-              throw new Error(
-                intl.formatMessage({ id: 'models.form.external.conflict' })
-              );
+    <>
+      <PluginExtraFields
+        name="BackendParametersImport"
+        context={{
+          backend,
+          parameters,
+          env: form.getFieldValue(path('env'))
+        }}
+        onApply={handleImport}
+      />
+      <Form.Item<FormData>
+        name={path('backend_parameters')}
+        dependencies={['env', 'roles', 'disaggregation']}
+        rules={[
+          {
+            validator: async (_, value) => {
+              if (validateManagedLB && hasConflictingExternalLB(value))
+                throw new Error(
+                  intl.formatMessage({ id: 'models.form.external.conflict' })
+                );
+            }
           }
-        }
-      ]}
-    >
-      <ListInput
-        trim={false}
-        placeholder={
-          holder
-            ? intl.formatMessage({
-                id: holder
-              })
-            : ''
-        }
-        btnText={intl.formatMessage({ id: 'common.button.addParams' })}
-        label={intl.formatMessage({
-          id: 'models.form.backend_parameters'
-        })}
-        onBlur={handleBackendParametersOnBlur}
-        onDelete={handleDeleteBackendParameters}
-        options={paramsConfig}
-        renderItem={(data, handlers) => (
-          <ParameterInput
-            data={data}
-            handlers={handlers}
-            options={paramsConfig}
-            placeholder={holder ? intl.formatMessage({ id: holder }) : ''}
-            invalid={conflicts.includes(data.value)}
-          />
-        )}
-        description={
-          backendParamsLink && (
-            <span>
-              <span
-                style={{
-                  marginLeft: backend === backendOptionsMap.ascendMindie ? 4 : 0
-                }}
-                dangerouslySetInnerHTML={{
-                  __html: intl.formatMessage(
-                    { id: 'models.form.backend_parameters.vllm.tips' },
-                    {
-                      backend: backendParamsTips.backend || '',
-                      link: backendParamsLink
-                    }
-                  )
-                }}
-              />
-            </span>
-          )
-        }
-      ></ListInput>
-    </Form.Item>
+        ]}
+      >
+        <ListInput
+          trim={false}
+          placeholder={
+            holder
+              ? intl.formatMessage({
+                  id: holder
+                })
+              : ''
+          }
+          btnText={intl.formatMessage({ id: 'common.button.addParams' })}
+          label={intl.formatMessage({
+            id: 'models.form.backend_parameters'
+          })}
+          onBlur={handleBackendParametersOnBlur}
+          onDelete={handleDeleteBackendParameters}
+          options={paramsConfig}
+          renderItem={(data, handlers) => (
+            <ParameterInput
+              data={data}
+              handlers={handlers}
+              options={paramsConfig}
+              placeholder={holder ? intl.formatMessage({ id: holder }) : ''}
+              invalid={conflicts.includes(data.value)}
+            />
+          )}
+          description={
+            backendParamsLink && (
+              <span>
+                <span
+                  style={{
+                    marginLeft:
+                      backend === backendOptionsMap.ascendMindie ? 4 : 0
+                  }}
+                  dangerouslySetInnerHTML={{
+                    __html: intl.formatMessage(
+                      { id: 'models.form.backend_parameters.vllm.tips' },
+                      {
+                        backend: backendParamsTips.backend || '',
+                        link: backendParamsLink
+                      }
+                    )
+                  }}
+                />
+              </span>
+            )
+          }
+        ></ListInput>
+      </Form.Item>
+    </>
   );
 };
 
