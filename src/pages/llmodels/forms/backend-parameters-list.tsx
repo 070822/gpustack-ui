@@ -188,79 +188,78 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
   };
 
   return (
-    <>
-      <PluginExtraFields
-        name="BackendParametersImport"
-        context={{
-          backend,
-          parameters,
-          env: form.getFieldValue(path('env'))
-        }}
-        onApply={handleImport}
-      />
-      <Form.Item<FormData>
-        name={path('backend_parameters')}
-        dependencies={['env', 'roles', 'disaggregation']}
-        rules={[
-          {
-            validator: async (_, value) => {
-              if (validateManagedLB && hasConflictingExternalLB(value))
-                throw new Error(
-                  intl.formatMessage({ id: 'models.form.external.conflict' })
-                );
-            }
+    <Form.Item<FormData>
+      name={path('backend_parameters')}
+      dependencies={['env', 'roles', 'disaggregation']}
+      rules={[
+        {
+          validator: async (_, value) => {
+            if (validateManagedLB && hasConflictingExternalLB(value))
+              throw new Error(
+                intl.formatMessage({ id: 'models.form.external.conflict' })
+              );
           }
-        ]}
-      >
-        <ListInput
-          trim={false}
-          placeholder={
-            holder
-              ? intl.formatMessage({
-                  id: holder
-                })
-              : ''
-          }
-          btnText={intl.formatMessage({ id: 'common.button.addParams' })}
-          label={intl.formatMessage({
-            id: 'models.form.backend_parameters'
-          })}
-          onBlur={handleBackendParametersOnBlur}
-          onDelete={handleDeleteBackendParameters}
-          options={paramsConfig}
-          renderItem={(data, handlers) => (
-            <ParameterInput
-              data={data}
-              handlers={handlers}
-              options={paramsConfig}
-              placeholder={holder ? intl.formatMessage({ id: holder }) : ''}
-              invalid={conflicts.includes(data.value)}
-            />
-          )}
-          description={
-            backendParamsLink && (
-              <span>
-                <span
-                  style={{
-                    marginLeft:
-                      backend === backendOptionsMap.ascendMindie ? 4 : 0
-                  }}
-                  dangerouslySetInnerHTML={{
-                    __html: intl.formatMessage(
-                      { id: 'models.form.backend_parameters.vllm.tips' },
-                      {
-                        backend: backendParamsTips.backend || '',
-                        link: backendParamsLink
-                      }
-                    )
-                  }}
-                />
-              </span>
-            )
-          }
-        ></ListInput>
-      </Form.Item>
-    </>
+        }
+      ]}
+    >
+      <ListInput
+        trim={false}
+        placeholder={
+          holder
+            ? intl.formatMessage({
+                id: holder
+              })
+            : ''
+        }
+        btnText={intl.formatMessage({ id: 'common.button.addParams' })}
+        label={intl.formatMessage({
+          id: 'models.form.backend_parameters'
+        })}
+        labelExtra={
+          <PluginExtraFields
+            name="BackendParametersImport"
+            context={{
+              backend,
+              parameters,
+              env: form.getFieldValue(path('env'))
+            }}
+            onApply={handleImport}
+          />
+        }
+        onBlur={handleBackendParametersOnBlur}
+        onDelete={handleDeleteBackendParameters}
+        options={paramsConfig}
+        renderItem={(data, handlers) => (
+          <ParameterInput
+            data={data}
+            handlers={handlers}
+            options={paramsConfig}
+            placeholder={holder ? intl.formatMessage({ id: holder }) : ''}
+            invalid={conflicts.includes(data.value)}
+          />
+        )}
+        description={
+          backendParamsLink && (
+            <span>
+              <span
+                style={{
+                  marginLeft: backend === backendOptionsMap.ascendMindie ? 4 : 0
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: intl.formatMessage(
+                    { id: 'models.form.backend_parameters.vllm.tips' },
+                    {
+                      backend: backendParamsTips.backend || '',
+                      link: backendParamsLink
+                    }
+                  )
+                }}
+              />
+            </span>
+          )
+        }
+      ></ListInput>
+    </Form.Item>
   );
 };
 
