@@ -1,5 +1,8 @@
 import { isCustomSourceType } from '@/pages/_components/source-config/config';
-import { useConsoleRestrictions } from '@/plugins/console-restrictions';
+import {
+  isAdminAddedVersion,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
 import {
   CaretDownOutlined,
   InfoCircleOutlined,
@@ -200,6 +203,19 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
 
     const versions = selectedBackend?.versions || [];
 
+    // Every other version resolves to an image pulled on demand; a
+    // restricted user keeps only the ones an admin added.
+    if (restrictions.registeredBackendVersionsOnly) {
+      return {
+        builtIn: [],
+        custom: versions.filter(
+          (item) =>
+            !item.is_deprecated && isAdminAddedVersion(backend, item.value)
+        ),
+        deprecated: []
+      };
+    }
+
     // if it's a custom backend,
     if (selectedBackend && !selectedBackend.isBuiltIn) {
       return {
@@ -223,11 +239,6 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
 
     // ============ Deprecated Versions ============
     const deprecatedVersions = versions.filter((item) => item.is_deprecated);
-    // Runner versions resolve to images pulled on demand; a restricted user
-    // keeps only the versions registered on the backend.
-    if (restrictions.registeredBackendVersionsOnly) {
-      return { builtIn: [], custom: customVersions, deprecated: [] };
-    }
     return {
       builtIn: builtInVersions,
       custom: customVersions,
@@ -346,8 +357,16 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
   const backendGroupList = useMemo(() => {
     // The custom backend is nothing but an image and a command.
     // `title` is what this select shows as the option name, so only disable.
+    // A restricted user also cannot use a backend without any admin-added
+    // version.
     const lockCustom = (option: any) =>
-      restrictions.customImages && option.value === backendOptionsMap.custom
+      (restrictions.customImages &&
+        option.value === backendOptionsMap.custom) ||
+      (restrictions.registeredBackendVersionsOnly &&
+        option.value !== backendOptionsMap.custom &&
+        !(option.versions || []).some((item: any) =>
+          isAdminAddedVersion(option.value, item.value)
+        ))
         ? { ...option, disabled: true }
         : option;
     if (backendOptions.length === 1) {
@@ -467,6 +486,19 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
         <Form.Item
           name={path('backend_version')}
           hidden={isImageMode}
+          rules={
+            restrictions.registeredBackendVersionsOnly && !isImageMode
+              ? [
+                  {
+                    required: true,
+                    message: getRuleMessage(
+                      'select',
+                      'models.form.backendVersion'
+                    )
+                  }
+                ]
+              : undefined
+          }
           help={
             openTips && (
               <EnvsOverridePopover
@@ -538,20 +570,20 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
               </>
             }
           >
-            {(backendVersions.builtIn.length > 0 ||
-              backendVersions.custom.length > 0 ||
-              restrictions.registeredBackendVersionsOnly) && (
-              <Select.Option
-                key="auto"
-                value={null}
-                title={intl.formatMessage({ id: 'common.options.auto' })}
-                label={intl.formatMessage({
-                  id: 'common.options.auto'
-                })}
-              >
-                {intl.formatMessage({ id: 'common.options.auto' })}
-              </Select.Option>
-            )}
+            {!restrictions.registeredBackendVersionsOnly &&
+              (backendVersions.builtIn.length > 0 ||
+                backendVersions.custom.length > 0) && (
+                <Select.Option
+                  key="auto"
+                  value={null}
+                  title={intl.formatMessage({ id: 'common.options.auto' })}
+                  label={intl.formatMessage({
+                    id: 'common.options.auto'
+                  })}
+                >
+                  {intl.formatMessage({ id: 'common.options.auto' })}
+                </Select.Option>
+              )}
             {renderVersionOptions(
               backendVersions.builtIn,
               intl.formatMessage({ id: 'backend.builtin' })

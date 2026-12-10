@@ -13,8 +13,9 @@ export type ConsoleRestrictions = {
   customImages: boolean;
   // Adding, editing or deleting inference backends and their versions.
   backendChanges: boolean;
-  // Offering a built-in backend's runner versions: only the versions
-  // registered on the backend (its custom versions) stay selectable.
+  // Offering any backend version an admin did not add, or leaving the
+  // version to automatic selection: only admin-added versions stay
+  // selectable, and one has to be picked.
   registeredBackendVersionsOnly: boolean;
   // Shown as the tooltip/message on what is greyed out.
   reason?: string;
@@ -55,3 +56,9 @@ export const disableRemoteSources = <
       : item;
   });
 };
+
+// A version an admin added: core names every added version of a built-in or
+// community backend `*-custom`, and a backend an admin creates is itself
+// named `*-custom` with free-form version names.
+export const isAdminAddedVersion = (backend?: string, version?: string) =>
+  !!version && (version.endsWith('-custom') || !!backend?.endsWith('-custom'));
