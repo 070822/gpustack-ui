@@ -42,6 +42,11 @@ const RowWrapper = styled.div`
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
+  > * {
+    max-width: 100%;
+  }
   .label {
     color: var(--ant-color-text-tertiary);
   }
@@ -87,7 +92,6 @@ export const VersionItem: React.FC<VersionItemProps> = ({ data }) => {
   const intl = useIntl();
 
   const renderSource = () => {
-    console.log('data.is_built_in', data.is_built_in);
     const source = data.is_built_in
       ? BackendSourceLabelMap[BackendSourceValueMap.BUILTIN] || ''
       : BackendSourceLabelMap[data.backend_source || ''] || '';
@@ -138,11 +142,14 @@ export const VersionItem: React.FC<VersionItemProps> = ({ data }) => {
             <span className="label">
               {intl.formatMessage({ id: 'backend.imageName' })}:
             </span>
-            <CopyButton text={data.image_name} type="link">
-              {data.is_built_in
-                ? intl.formatMessage({ id: 'backend.versionInfo.autoImage' })
-                : data.image_name}
-            </CopyButton>
+            <span className="flex-center" style={{ minWidth: 0 }}>
+              <AutoTooltip ghost minWidth={20}>
+                {data.is_built_in
+                  ? intl.formatMessage({ id: 'backend.versionInfo.autoImage' })
+                  : data.image_name}
+              </AutoTooltip>
+              <CopyButton text={data.image_name} type="link" size="small" />
+            </span>
           </InfoItem>
         )}
         {data.entrypoint && (
