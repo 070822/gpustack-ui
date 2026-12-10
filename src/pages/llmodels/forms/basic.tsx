@@ -6,6 +6,10 @@ import {
   ClusterStatusValueMap
 } from '@/pages/cluster-management/config';
 import {
+  disableRemoteSources,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
+import {
   AutoTooltip,
   Input as CInput,
   Select as SealSelect,
@@ -60,6 +64,7 @@ const BasicForm: React.FC<BasicFormProps> = (props) => {
     onSourceChange
   } = props;
   const intl = useIntl();
+  const restrictions = useConsoleRestrictions();
   const form = Form.useFormInstance();
   const { getRuleMessage } = useAppUtils();
   const { onValuesChange, action, realAction, formKey } = useFormContext();
@@ -263,7 +268,10 @@ const BasicForm: React.FC<BasicFormProps> = (props) => {
             label={intl.formatMessage({
               id: 'models.form.source'
             })}
-            options={sourceList ?? sourceOptions}
+            options={disableRemoteSources(
+              (sourceList ?? sourceOptions) as Global.BaseOption<string>[],
+              restrictions
+            )}
             required
           ></SealSelect>
         }

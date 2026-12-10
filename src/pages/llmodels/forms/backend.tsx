@@ -1,4 +1,5 @@
 import { isCustomSourceType } from '@/pages/_components/source-config/config';
+import { useConsoleRestrictions } from '@/plugins/console-restrictions';
 import {
   CaretDownOutlined,
   InfoCircleOutlined,
@@ -75,6 +76,7 @@ interface BackendFieldsProps {
 
 const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
   const intl = useIntl();
+  const restrictions = useConsoleRestrictions();
   const navigate = useNavigate();
   const { styles } = useStyles();
   const { getRuleMessage } = useAppUtils();
@@ -111,7 +113,11 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     onValuesChange?.(namePrefix ? {} : changedValues, form.getFieldsValue());
   };
 
+  // A restricted user keeps an image that is already set (editing an existing
+  // deployment) but gets no entry point for a new one.
   const supportsImageOverride = imageOverrideBackends.includes(backend);
+  const canPickCustomImage =
+    supportsImageOverride && !restrictions.customImages;
   // Picking the dropdown entry has to hold the mode while the field is still
   // empty; past that the value itself implies it, which is how a catalog spec
   // or an edited deployment opens straight into the image.
@@ -333,11 +339,21 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
   };
 
   const backendGroupList = useMemo(() => {
+    // The custom backend is nothing but an image and a command.
+    // `title` is what this select shows as the option name, so only disable.
+    const lockCustom = (option: any) =>
+      restrictions.customImages && option.value === backendOptionsMap.custom
+        ? { ...option, disabled: true }
+        : option;
     if (backendOptions.length === 1) {
-      return [...backendOptions[0].options];
+      return backendOptions[0].options.map(lockCustom);
     }
-    return backendOptions;
-  }, [backendOptions]);
+    return backendOptions.map((group: any) =>
+      group.options
+        ? { ...group, options: group.options.map(lockCustom) }
+        : lockCustom(group)
+    );
+  }, [backendOptions, restrictions]);
 
   return (
     <>
@@ -477,7 +493,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
             // stays reachable however many versions a backend carries.
             footer={
               <>
-                {supportsImageOverride && (
+                {canPickCustomImage && (
                   <>
                     <Button
                       ref={imageEntryRef}

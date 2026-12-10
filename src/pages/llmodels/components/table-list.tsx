@@ -6,6 +6,10 @@ import useNoResourceResult from '@/pages/llmodels/hooks/use-no-resource-result';
 import { TargetStatusValueMap } from '@/pages/model-routes/config';
 import useOpenPlayground from '@/pages/model-routes/hooks/use-open-playground';
 import useGranfanaLink from '@/pages/resources/hooks/use-grafana-link';
+import {
+  disableRemoteSources,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
 import { handleBatchRequest } from '@/utils';
 import { DownOutlined } from '@ant-design/icons';
 import {
@@ -559,6 +563,8 @@ const Models: React.FC<ModelsProps> = ({
     [workerList]
   );
 
+  const restrictions = useConsoleRestrictions();
+
   const handleClickDropdown = (item: any) => {
     if (item.key === 'catalog') {
       navigate('/models/catalog');
@@ -713,7 +719,7 @@ const Models: React.FC<ModelsProps> = ({
               {ActionButton()}
               <DropdownActions
                 menu={{
-                  items: sourceOptions,
+                  items: disableRemoteSources(sourceOptions, restrictions),
                   onClick: handleClickDropdown
                 }}
                 placement="bottomRight"

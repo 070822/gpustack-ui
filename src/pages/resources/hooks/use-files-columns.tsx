@@ -1,6 +1,7 @@
 import { tableSorter } from '@/config/settings';
 import { modelSourceMap } from '@/pages/llmodels/config';
 import { modelFileActions } from '@/pages/llmodels/config/button-actions';
+import { useConsoleRestrictions } from '@/plugins/console-restrictions';
 import { usePluginListColumns } from '@/plugins/list-extra-columns';
 import { convertFileSize } from '@/utils';
 import {
@@ -96,10 +97,13 @@ const getResolvedPath = (pathList: string[]) => {
   return _.split(pathList?.[0], /[\\/]/).pop();
 };
 
-const setActionList = (record: ListItem) => {
+const setActionList = (record: ListItem, hideRetry: boolean) => {
   return _.filter(modelFileActions, (item: { key: string }) => {
     if (item.key === 'deploy') {
       return record.state === ModelfileStateMap.Ready && !record.is_lora;
+    }
+    if (item.key === 'retry') {
+      return !hideRetry;
     }
     return true;
   });
@@ -272,6 +276,7 @@ const useFilesColumns = (props: {
   const { workersList, handleSelect } = props;
   const intl = useIntl();
   const pluginCols = usePluginListColumns('modelFiles');
+  const restrictions = useConsoleRestrictions();
 
   return useMemo(() => {
     const pluginRendered: TableColumnProps[] = pluginCols.map((c) => ({
@@ -370,13 +375,13 @@ const useFilesColumns = (props: {
         width: 150,
         render: (text: string, record: ListItem) => (
           <DropdownButtons
-            items={setActionList(record)}
+            items={setActionList(record, restrictions.modelFileDownloads)}
             onSelect={(val) => handleSelect(val, record)}
           ></DropdownButtons>
         )
       }
     ];
-  }, [intl, workersList, handleSelect, pluginCols]);
+  }, [intl, workersList, handleSelect, pluginCols, restrictions]);
 };
 
 export default useFilesColumns;

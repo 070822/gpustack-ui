@@ -1,3 +1,4 @@
+import { useConsoleRestrictions } from '@/plugins/console-restrictions';
 import { PlusOutlined } from '@ant-design/icons';
 import { ScrollerModal } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
@@ -22,6 +23,7 @@ const VersionInfoModal: React.FC<VersionInfoModalProps> = ({
   onClose
 }) => {
   const intl = useIntl();
+  const restrictions = useConsoleRestrictions();
   const [versionConfigs, setVersionConfigs] = useState<VersionListItem[]>([]);
 
   useEffect(() => {
@@ -71,7 +73,15 @@ const VersionInfoModal: React.FC<VersionInfoModalProps> = ({
           <span style={{ fontSize: 14 }}>
             {intl.formatMessage({ id: 'backend.versions' })}
           </span>
-          <Button onClick={addVersion} type="link" size="small">
+          <Button
+            onClick={addVersion}
+            type="link"
+            size="small"
+            disabled={restrictions.backendChanges}
+            title={
+              restrictions.backendChanges ? restrictions.reason : undefined
+            }
+          >
             <PlusOutlined /> {intl.formatMessage({ id: 'backend.addVersion' })}
           </Button>
         </div>

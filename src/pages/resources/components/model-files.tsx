@@ -16,6 +16,7 @@ import { backendOptionsMap } from '@/pages/llmodels/constants/backend-parameters
 import useCheckBackend from '@/pages/llmodels/hooks/use-check-backend';
 import { useGenerateWorkerOptions } from '@/pages/llmodels/hooks/use-form-initial-values';
 import useRecognizeAudio from '@/pages/llmodels/hooks/use-recognize-audio';
+import { useConsoleRestrictions } from '@/plugins/console-restrictions';
 import {
   DeleteModal,
   FilterBar,
@@ -53,6 +54,7 @@ const ModelFiles = () => {
   const { saveScrollHeight, restoreScrollHeight } = useBodyScroll();
   const [modelsExpandKeys, setModelsExpandKeys] = useAtom(modelsExpandKeysAtom);
   const navigate = useNavigate();
+  const restrictions = useConsoleRestrictions();
   const {
     dataSource,
     rowSelection,
@@ -222,6 +224,9 @@ const ModelFiles = () => {
   });
 
   const handleClickDropdown = (item: any) => {
+    if (restrictions.modelFileDownloads) {
+      return;
+    }
     const config = modalConfig[item.key];
     const hasLinuxWorker = workersList.some(
       (worker) => _.toLower(worker.labels?.os) === 'linux'
@@ -338,7 +343,15 @@ const ModelFiles = () => {
           selectOptions={workersList}
           handleInputChange={handleNameChange}
           rowSelection={rowSelection}
-          actionItems={onLineSourceOptions}
+          actionItems={
+            restrictions.modelFileDownloads
+              ? onLineSourceOptions.map((item) => ({
+                  ...item,
+                  disabled: true,
+                  title: restrictions.reason
+                }))
+              : onLineSourceOptions
+          }
           showSelect={true}
         ></FilterBar>
         <SealTable

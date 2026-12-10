@@ -1,4 +1,5 @@
 import { useSourceConfigVisible } from '@/pages/_components/source-config';
+import { useConsoleRestrictions } from '@/plugins/console-restrictions';
 import { PlusOutlined } from '@ant-design/icons';
 import { IconFont } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
@@ -18,6 +19,10 @@ const RightActions: React.FC<RightActionsProps> = ({
   onSourceSaved
 }) => {
   const intl = useIntl();
+  const restrictions = useConsoleRestrictions();
+  const lockedTitle = restrictions.backendChanges
+    ? restrictions.reason
+    : undefined;
   // Gated here rather than inside the entry: a `Space` item that renders
   // nothing still takes its gap.
   const showSourceEntry = useSourceConfigVisible();
@@ -27,10 +32,21 @@ const RightActions: React.FC<RightActionsProps> = ({
       {showSourceEntry && (
         <BackendSourceEntry onSaved={onSourceSaved}></BackendSourceEntry>
       )}
-      <Button icon={<IconFont type="icon-public" />} onClick={onOpenCommunity}>
+      <Button
+        icon={<IconFont type="icon-public" />}
+        disabled={restrictions.backendChanges}
+        title={lockedTitle}
+        onClick={onOpenCommunity}
+      >
         {intl.formatMessage({ id: 'backend.button.marketplace' })}
       </Button>
-      <Button icon={<PlusOutlined />} type="primary" onClick={onAddBackend}>
+      <Button
+        icon={<PlusOutlined />}
+        type="primary"
+        disabled={restrictions.backendChanges}
+        title={lockedTitle}
+        onClick={onAddBackend}
+      >
         {intl.formatMessage({ id: 'backend.button.add' })}
       </Button>
     </Space>

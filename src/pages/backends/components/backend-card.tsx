@@ -1,4 +1,5 @@
 import PluginExtraFields from '@/components/plugin-extra-fields';
+import { useConsoleRestrictions } from '@/plugins/console-restrictions';
 import sortVersions from '@/utils/sort-versions';
 import {
   AutoTooltip,
@@ -179,14 +180,19 @@ const BackendCard: React.FC<BackendCardProps> = ({
     return generateIcon(data);
   };
 
+  const restrictions = useConsoleRestrictions();
+
   const actions = useMemo(() => {
     return backendActions.filter((item) => {
+      if (restrictions.backendChanges && item.key !== 'export') {
+        return false;
+      }
       if (item.show) {
         return item.show(data);
       }
       return true;
     });
-  }, [data]);
+  }, [data, restrictions]);
 
   const handleonClickAction = (e: React.MouseEvent) => {
     e.stopPropagation();

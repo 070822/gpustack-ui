@@ -1,6 +1,7 @@
 import { modelsExpandKeysAtom, modelsSessionAtom } from '@/atoms/models';
 import { PageAction } from '@/config';
 import useTableFetch from '@/hooks/use-table-fetch';
+import { useConsoleRestrictions } from '@/plugins/console-restrictions';
 import { IS_FIRST_LOGIN, writeState } from '@/utils/localstore/index';
 import { SearchOutlined } from '@ant-design/icons';
 import {
@@ -26,6 +27,7 @@ import { CatalogItem as CatalogItemType, FormData } from './config/types';
 
 const Catalog: React.FC = () => {
   const intl = useIntl();
+  const restrictions = useConsoleRestrictions();
   // Gated here rather than inside the entry: a `Space` item that renders
   // nothing still takes its gap.
   const showSourceEntry = useSourceConfigVisible();
@@ -69,15 +71,23 @@ const Catalog: React.FC = () => {
     restoreScrollHeight();
   };
 
-  const handleOnDeploy = useCallback(async (item: CatalogItemType) => {
-    saveScrollHeight();
-    setOpenDeployModal({
-      show: true,
-      source: sourceRef.current,
-      current: item,
-      width: 600
-    });
-  }, []);
+  const handleOnDeploy = useCallback(
+    async (item: CatalogItemType) => {
+      // Catalog entries deploy from Hugging Face or ModelScope.
+      if (restrictions.remoteModelSources) {
+        if (restrictions.reason) message.warning(restrictions.reason);
+        return;
+      }
+      saveScrollHeight();
+      setOpenDeployModal({
+        show: true,
+        source: sourceRef.current,
+        current: item,
+        width: 600
+      });
+    },
+    [restrictions]
+  );
 
   const handleCreateModel = useCallback(
     async (data: FormData) => {
@@ -159,6 +169,12 @@ const Catalog: React.FC = () => {
             <Button
               icon={<SearchOutlined />}
               type="primary"
+              disabled={restrictions.remoteModelSources}
+              title={
+                restrictions.remoteModelSources
+                  ? restrictions.reason
+                  : undefined
+              }
               onClick={handleDeployFromOtherHubs}
             >
               {intl.formatMessage({ id: 'models.catalog.button.explore' })}
