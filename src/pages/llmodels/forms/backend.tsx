@@ -223,12 +223,17 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
 
     // ============ Deprecated Versions ============
     const deprecatedVersions = versions.filter((item) => item.is_deprecated);
+    // Runner versions resolve to images pulled on demand; a restricted user
+    // keeps only the versions registered on the backend.
+    if (restrictions.registeredBackendVersionsOnly) {
+      return { builtIn: [], custom: customVersions, deprecated: [] };
+    }
     return {
       builtIn: builtInVersions,
       custom: customVersions,
       deprecated: deprecatedVersions
     };
-  }, [backend, flatBackendOptions, intl]);
+  }, [backend, flatBackendOptions, intl, restrictions]);
 
   const backendVersionLabelRender = (option: any) => {
     return option.title;
@@ -534,7 +539,8 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
             }
           >
             {(backendVersions.builtIn.length > 0 ||
-              backendVersions.custom.length > 0) && (
+              backendVersions.custom.length > 0 ||
+              restrictions.registeredBackendVersionsOnly) && (
               <Select.Option
                 key="auto"
                 value={null}

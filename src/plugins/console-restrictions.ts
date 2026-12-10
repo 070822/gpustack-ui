@@ -13,6 +13,9 @@ export type ConsoleRestrictions = {
   customImages: boolean;
   // Adding, editing or deleting inference backends and their versions.
   backendChanges: boolean;
+  // Offering a built-in backend's runner versions: only the versions
+  // registered on the backend (its custom versions) stay selectable.
+  registeredBackendVersionsOnly: boolean;
   // Shown as the tooltip/message on what is greyed out.
   reason?: string;
 };
@@ -21,7 +24,8 @@ export const NO_CONSOLE_RESTRICTIONS: ConsoleRestrictions = {
   remoteModelSources: false,
   modelFileDownloads: false,
   customImages: false,
-  backendChanges: false
+  backendChanges: false,
+  registeredBackendVersionsOnly: false
 };
 
 // The registry is wired at boot, so whether the hook exists does not change
