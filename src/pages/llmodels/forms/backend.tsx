@@ -1,6 +1,10 @@
 import { isCustomSourceType } from '@/pages/_components/source-config/config';
 import {
+  allowedVersionsFor,
+  hasBackendVersionAllowList,
   isAdminAddedVersion,
+  isBackendAllowed,
+  singleAllowedBackendVersion,
   useConsoleRestrictions
 } from '@/plugins/console-restrictions';
 import {
@@ -20,7 +24,7 @@ import {
 import { useIntl, useNavigate } from '@umijs/max';
 import { Button, Form, Select } from 'antd';
 import { createStyles } from 'antd-style';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import styled from 'styled-components';
 import { backendTipsList } from '../config';
 import { useFormContext } from '../config/form-context';
@@ -119,8 +123,14 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
   // A restricted user keeps an image that is already set (editing an existing
   // deployment) but gets no entry point for a new one.
   const supportsImageOverride = imageOverrideBackends.includes(backend);
+  // With a backend/version allow-list a version always has to be picked, so
+  // the image path is closed the same way.
+  const versionAllowList = hasBackendVersionAllowList(restrictions);
+  const pinnedPair = singleAllowedBackendVersion(restrictions);
+  const versionRequired =
+    restrictions.registeredBackendVersionsOnly || versionAllowList;
   const canPickCustomImage =
-    supportsImageOverride && !restrictions.customImages;
+    supportsImageOverride && !restrictions.customImages && !versionAllowList;
   // Picking the dropdown entry has to hold the mode while the field is still
   // empty; past that the value itself implies it, which is how a catalog spec
   // or an edited deployment opens straight into the image.
@@ -201,7 +211,10 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
       (item) => item.value === backend
     );
 
-    const versions = selectedBackend?.versions || [];
+    const allowedVersions = allowedVersionsFor(restrictions, backend);
+    const versions = (selectedBackend?.versions || []).filter(
+      (item) => !allowedVersions || allowedVersions.includes(item.value)
+    );
 
     // Every other version resolves to an image pulled on demand; a
     // restricted user keeps only the ones an admin added.
@@ -271,6 +284,8 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     );
   };
 
+  // Returns the context handler's result so the pinned pair below can wait
+  // for it: it clears the version once the backend's defaults are written.
   const handleOnBackendChange = (value: any, option: any) => {
     setImageModePicked(false);
     form.setFieldValue(path('backend'), value);
@@ -294,8 +309,58 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
       notifyValuesChange({});
       return;
     }
-    onBackendChange?.(value, option);
+    return onBackendChange?.(value, option);
   };
+
+  // A single allowed pair pins both selects. The backend reaches this form
+  // from many entry points (opening, catalog specs, file detection on the
+  // local path, a role overriding the model), so there is no one handler to
+  // hook; this effect only enforces the pin whenever the stored pair differs
+  // from it, running the regular backend change first so its defaults apply.
+  const pinningRef = useRef(false);
+  useEffect(() => {
+    if (!pinnedPair || pinningRef.current) {
+      return;
+    }
+    const option = flatBackendOptions.find(
+      (item) => item.value === pinnedPair.backend
+    );
+    // Wait for the backend list, so the defaults come with the change.
+    if (!option) {
+      return;
+    }
+    const storedBackend = form.getFieldValue(path('backend'));
+    const storedVersion = form.getFieldValue(path('backend_version'));
+    if (
+      storedBackend === pinnedPair.backend &&
+      storedVersion === pinnedPair.version
+    ) {
+      return;
+    }
+    const applyPinnedPair = async () => {
+      pinningRef.current = true;
+      try {
+        if (storedBackend !== pinnedPair.backend) {
+          await handleOnBackendChange(pinnedPair.backend, option);
+        }
+        // A pinned version replaces any image the form was opened with.
+        setImageModePicked(false);
+        form.setFieldValue(path('image_name'), null);
+        form.setFieldValue(path('run_command'), null);
+        form.setFieldValue(path('backend_version'), pinnedPair.version);
+        notifyValuesChange({});
+      } finally {
+        pinningRef.current = false;
+      }
+    };
+    applyPinnedPair();
+  }, [
+    pinnedPair?.backend,
+    pinnedPair?.version,
+    backend,
+    backendVersion,
+    flatBackendOptions
+  ]);
 
   const renderDeprecatedVersionOptions = (values: any[]) => {
     if (!values || values.length === 0) {
@@ -358,10 +423,11 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     // The custom backend is nothing but an image and a command.
     // `title` is what this select shows as the option name, so only disable.
     // A restricted user also cannot use a backend without any admin-added
-    // version.
+    // version, nor one outside the backend/version allow-list.
     const lockCustom = (option: any) =>
       (restrictions.customImages &&
         option.value === backendOptionsMap.custom) ||
+      !isBackendAllowed(restrictions, option.value) ||
       (restrictions.registeredBackendVersionsOnly &&
         option.value !== backendOptionsMap.custom &&
         !(option.versions || []).some((item: any) =>
@@ -393,6 +459,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
         <SealSelect
           required
           showSearch
+          disabled={!!pinnedPair}
           // Without this the search filters on `value` (the backend name),
           // which is not what the option shows for the built-in "custom"
           // backend: its label is the translated "Custom", so typing that
@@ -487,7 +554,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
           name={path('backend_version')}
           hidden={isImageMode}
           rules={
-            restrictions.registeredBackendVersionsOnly && !isImageMode
+            versionRequired && !isImageMode
               ? [
                   {
                     required: true,
@@ -512,6 +579,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
             allowClear
             showSearch
             allowNull
+            disabled={!!pinnedPair}
             // The version options label themselves with their own value, but
             // the leading "Auto" entry carries a null value, so the default
             // filter (on `value`) can never match the word the option shows.
@@ -570,7 +638,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
               </>
             }
           >
-            {!restrictions.registeredBackendVersionsOnly &&
+            {!versionRequired &&
               (backendVersions.builtIn.length > 0 ||
                 backendVersions.custom.length > 0) && (
                 <Select.Option

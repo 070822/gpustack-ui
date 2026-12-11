@@ -17,6 +17,12 @@ export type ConsoleRestrictions = {
   // version to automatic selection: only admin-added versions stay
   // selectable, and one has to be picked.
   registeredBackendVersionsOnly: boolean;
+  // When set (non-empty), only these model files may be deployed: the local
+  // path field offers just these, and the model file list shows just these.
+  allowedModelPaths?: string[];
+  // When set (non-empty), only these backend/version pairs may be used. A
+  // single pair pins both selects to it.
+  allowedBackendVersions?: { backend: string; version: string }[];
   // Shown as the tooltip/message on what is greyed out.
   reason?: string;
 };
@@ -62,3 +68,76 @@ export const disableRemoteSources = <
 // named `*-custom` with free-form version names.
 export const isAdminAddedVersion = (backend?: string, version?: string) =>
   !!version && (version.endsWith('-custom') || !!backend?.endsWith('-custom'));
+
+// Paths compare without trailing slashes, so `/models/a/` matches `/models/a`.
+// A bare `/` is kept as is.
+export const normalizeModelPath = (path?: string | null) =>
+  (path || '').trim().replace(/(.)\/+$/, '$1');
+
+export const hasModelPathAllowList = (restrictions: ConsoleRestrictions) =>
+  !!restrictions.allowedModelPaths?.length;
+
+export const isModelPathAllowed = (
+  restrictions: ConsoleRestrictions,
+  path?: string | null
+) => {
+  if (!hasModelPathAllowList(restrictions)) {
+    return true;
+  }
+  const target = normalizeModelPath(path);
+  return (
+    !!target &&
+    restrictions.allowedModelPaths!.some(
+      (item) => normalizeModelPath(item) === target
+    )
+  );
+};
+
+// A model file matches through its own path or any path it resolved to.
+export const isModelFileAllowed = (
+  restrictions: ConsoleRestrictions,
+  file: { local_path?: string | null; resolved_paths?: string[] | null }
+) =>
+  !hasModelPathAllowList(restrictions) ||
+  isModelPathAllowed(restrictions, file.local_path) ||
+  (file.resolved_paths || []).some((path) =>
+    isModelPathAllowed(restrictions, path)
+  );
+
+// The one path every deployment has to use, when only one is allowed.
+export const singleAllowedModelPath = (restrictions: ConsoleRestrictions) =>
+  restrictions.allowedModelPaths?.length === 1
+    ? restrictions.allowedModelPaths[0]
+    : null;
+
+export const hasBackendVersionAllowList = (restrictions: ConsoleRestrictions) =>
+  !!restrictions.allowedBackendVersions?.length;
+
+export const isBackendAllowed = (
+  restrictions: ConsoleRestrictions,
+  backend?: string | null
+) =>
+  !hasBackendVersionAllowList(restrictions) ||
+  restrictions.allowedBackendVersions!.some((item) => item.backend === backend);
+
+// The versions allowed for a backend; `null` when versions are unrestricted.
+export const allowedVersionsFor = (
+  restrictions: ConsoleRestrictions,
+  backend?: string | null
+): string[] | null => {
+  if (!hasBackendVersionAllowList(restrictions)) {
+    return null;
+  }
+  return restrictions
+    .allowedBackendVersions!.filter((item) => item.backend === backend)
+    .map((item) => item.version);
+};
+
+// The one backend/version pair every deployment has to use, when only one is
+// allowed.
+export const singleAllowedBackendVersion = (
+  restrictions: ConsoleRestrictions
+) =>
+  restrictions.allowedBackendVersions?.length === 1
+    ? restrictions.allowedBackendVersions[0]
+    : null;

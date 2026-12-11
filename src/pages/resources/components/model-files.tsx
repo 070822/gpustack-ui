@@ -16,7 +16,10 @@ import { backendOptionsMap } from '@/pages/llmodels/constants/backend-parameters
 import useCheckBackend from '@/pages/llmodels/hooks/use-check-backend';
 import { useGenerateWorkerOptions } from '@/pages/llmodels/hooks/use-form-initial-values';
 import useRecognizeAudio from '@/pages/llmodels/hooks/use-recognize-audio';
-import { useConsoleRestrictions } from '@/plugins/console-restrictions';
+import {
+  isModelFileAllowed,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
 import {
   DeleteModal,
   FilterBar,
@@ -246,7 +249,7 @@ const ModelFiles = () => {
         minHeight="calc(100vh - 300px)"
         loading={dataSource.loading}
         loadend={dataSource.loadend}
-        dataSource={dataSource.dataList}
+        dataSource={visibleFiles}
         image={<IconFont type="icon-files" />}
         filters={_.omit(queryParams, ['sort_by'])}
         noFoundText={intl.formatMessage({ id: 'noresult.modelfiles.nofound' })}
@@ -317,6 +320,12 @@ const ModelFiles = () => {
     workersList
   });
 
+  // With a model path allow-list only those files are listed. Filtered per
+  // page, so the pagination total still counts every file.
+  const visibleFiles = dataSource.dataList.filter((record) =>
+    isModelFileAllowed(restrictions, record)
+  );
+
   const readyWorkers = useMemo(() => {
     return workerOptions.map((item) => {
       item.children = item.children?.filter(
@@ -361,7 +370,7 @@ const ModelFiles = () => {
           showSorterTooltip={false}
           scroll={{ x: true }}
           onTableSort={handleTableSort}
-          dataSource={dataSource.dataList}
+          dataSource={visibleFiles}
           loading={dataSource.loading}
           loadend={dataSource.loadend}
           rowSelection={rowSelection}

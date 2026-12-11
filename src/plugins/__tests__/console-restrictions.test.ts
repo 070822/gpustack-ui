@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  allowedVersionsFor,
+  ConsoleRestrictions,
+  isBackendAllowed,
+  isModelFileAllowed,
+  isModelPathAllowed,
+  NO_CONSOLE_RESTRICTIONS,
+  normalizeModelPath,
+  singleAllowedBackendVersion,
+  singleAllowedModelPath
+} from '../console-restrictions';
+
+const withLists = (
+  lists: Pick<
+    ConsoleRestrictions,
+    'allowedModelPaths' | 'allowedBackendVersions'
+  >
+): ConsoleRestrictions => ({ ...NO_CONSOLE_RESTRICTIONS, ...lists });
+
+test('trailing slashes are dropped, a bare root is kept', () => {
+  assert.equal(normalizeModelPath('/models/a/'), '/models/a');
+  assert.equal(normalizeModelPath('/models/a//'), '/models/a');
+  assert.equal(normalizeModelPath(' /models/a '), '/models/a');
+  assert.equal(normalizeModelPath('/'), '/');
+  assert.equal(normalizeModelPath(undefined), '');
+});
+
+test('without an allow-list every path and backend is allowed', () => {
+  assert.equal(isModelPathAllowed(NO_CONSOLE_RESTRICTIONS, '/any'), true);
+  assert.equal(isBackendAllowed(NO_CONSOLE_RESTRICTIONS, 'vllm'), true);
+  assert.equal(allowedVersionsFor(NO_CONSOLE_RESTRICTIONS, 'vllm'), null);
+  assert.equal(singleAllowedModelPath(NO_CONSOLE_RESTRICTIONS), null);
+  assert.equal(singleAllowedBackendVersion(NO_CONSOLE_RESTRICTIONS), null);
+});
+
+test('an empty allow-list restricts nothing', () => {
+  const restrictions = withLists({
+    allowedModelPaths: [],
+    allowedBackendVersions: []
+  });
+  assert.equal(isModelPathAllowed(restrictions, '/any'), true);
+  assert.equal(isBackendAllowed(restrictions, 'vllm'), true);
+});
+
+test('model paths match after normalization', () => {
+  const restrictions = withLists({ allowedModelPaths: ['/models/a/'] });
+  assert.equal(isModelPathAllowed(restrictions, '/models/a'), true);
+  assert.equal(isModelPathAllowed(restrictions, '/models/b'), false);
+  assert.equal(isModelPathAllowed(restrictions, ''), false);
+  assert.equal(singleAllowedModelPath(restrictions), '/models/a/');
+});
+
+test('a model file matches through its local path or a resolved path', () => {
+  const restrictions = withLists({ allowedModelPaths: ['/models/a'] });
+  assert.equal(
+    isModelFileAllowed(restrictions, { local_path: '/models/a/' }),
+    true
+  );
+  assert.equal(
+    isModelFileAllowed(restrictions, {
+      local_path: '/other',
+      resolved_paths: ['/x', '/models/a']
+    }),
+    true
+  );
+  assert.equal(
+    isModelFileAllowed(restrictions, {
+      local_path: '/other',
+      resolved_paths: ['/x']
+    }),
+    false
+  );
+});
+
+test('backend versions are limited per backend', () => {
+  const restrictions = withLists({
+    allowedBackendVersions: [
+      { backend: 'vllm', version: 'v1' },
+      { backend: 'vllm', version: 'v2' },
+      { backend: 'SGLang', version: 's1' }
+    ]
+  });
+  assert.equal(isBackendAllowed(restrictions, 'vllm'), true);
+  assert.equal(isBackendAllowed(restrictions, 'custom'), false);
+  assert.deepEqual(allowedVersionsFor(restrictions, 'vllm'), ['v1', 'v2']);
+  assert.deepEqual(allowedVersionsFor(restrictions, 'custom'), []);
+  assert.equal(singleAllowedBackendVersion(restrictions), null);
+});
+
+test('a single pair is reported as the pinned one', () => {
+  const pair = { backend: 'vllm', version: 'v1' };
+  assert.deepEqual(
+    singleAllowedBackendVersion(withLists({ allowedBackendVersions: [pair] })),
+    pair
+  );
+});

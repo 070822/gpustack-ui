@@ -1,8 +1,19 @@
-import { Input as CInput, TooltipList, useAppUtils } from '@gpustack/core-ui';
+import {
+  hasModelPathAllowList,
+  normalizeModelPath,
+  singleAllowedModelPath,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
+import {
+  Input as CInput,
+  Select as SealSelect,
+  TooltipList,
+  useAppUtils
+} from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
 import { Form } from 'antd';
 import _ from 'lodash';
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { DeployFormKeyMap, localPathTipsList, modelSourceMap } from '../config';
 import { useFormContext } from '../config/form-context';
 import { FormData } from '../config/types';
@@ -23,11 +34,31 @@ const LocalPathForm: React.FC = () => {
   const { getRuleMessage } = useAppUtils();
   const intl = useIntl();
   const localPathCache = useRef<string>(form.getFieldValue('local_path') || '');
+  const restrictions = useConsoleRestrictions();
+  // With a model path allow-list the path is picked from it, not typed.
+  const pathAllowList = hasModelPathAllowList(restrictions);
+  const pinnedPath = singleAllowedModelPath(restrictions);
+  const isLocalSource =
+    source === modelSourceMap.local_path_value &&
+    formKey !== DeployFormKeyMap.CATALOG;
 
-  if (
-    ![modelSourceMap.local_path_value].includes(source) ||
-    formKey === DeployFormKeyMap.CATALOG
-  ) {
+  // A single allowed path is the only possible value, so it is filled in as
+  // soon as the local path source is shown, through the same values-change
+  // flow a picked path goes through.
+  useEffect(() => {
+    if (
+      !isLocalSource ||
+      !pinnedPath ||
+      normalizeModelPath(form.getFieldValue('local_path')) ===
+        normalizeModelPath(pinnedPath)
+    ) {
+      return;
+    }
+    form.setFieldValue('local_path', pinnedPath);
+    onValuesChange?.({ local_path: pinnedPath }, form.getFieldsValue());
+  }, [isLocalSource, pinnedPath]);
+
+  if (!isLocalSource) {
     return null;
   }
 
@@ -73,6 +104,10 @@ const LocalPathForm: React.FC = () => {
     }
   };
 
+  const handleAllowedPathChange = (value: string) => {
+    onValuesChange?.({ local_path: value }, form.getFieldsValue());
+  };
+
   const handleOnFocus = () => {
     localPathCache.current = form.getFieldValue('local_path');
   };
@@ -85,18 +120,36 @@ const LocalPathForm: React.FC = () => {
         rules={[
           {
             required: true,
-            message: getRuleMessage('input', 'models.form.filePath')
+            message: getRuleMessage(
+              pathAllowList ? 'select' : 'input',
+              'models.form.filePath'
+            )
           }
         ]}
       >
-        <CInput.Input
-          allowClear
-          required
-          onFocus={handleOnFocus}
-          onBlur={handleOnBlur}
-          label={intl.formatMessage({ id: 'models.form.filePath' })}
-          description={<TooltipList list={localPathTipsList}></TooltipList>}
-        ></CInput.Input>
+        {pathAllowList ? (
+          <SealSelect
+            required
+            showSearch
+            disabled={!!pinnedPath}
+            onChange={handleAllowedPathChange}
+            label={intl.formatMessage({ id: 'models.form.filePath' })}
+            description={<TooltipList list={localPathTipsList}></TooltipList>}
+            options={restrictions.allowedModelPaths!.map((item) => ({
+              label: item,
+              value: item
+            }))}
+          ></SealSelect>
+        ) : (
+          <CInput.Input
+            allowClear
+            required
+            onFocus={handleOnFocus}
+            onBlur={handleOnBlur}
+            label={intl.formatMessage({ id: 'models.form.filePath' })}
+            description={<TooltipList list={localPathTipsList}></TooltipList>}
+          ></CInput.Input>
+        )}
       </Form.Item>
     </>
   );

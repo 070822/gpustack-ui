@@ -1,7 +1,11 @@
 import { tableSorter } from '@/config/settings';
 import { modelSourceMap } from '@/pages/llmodels/config';
 import { modelFileActions } from '@/pages/llmodels/config/button-actions';
-import { useConsoleRestrictions } from '@/plugins/console-restrictions';
+import {
+  ConsoleRestrictions,
+  isModelFileAllowed,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
 import { usePluginListColumns } from '@/plugins/list-extra-columns';
 import { convertFileSize } from '@/utils';
 import {
@@ -97,16 +101,25 @@ const getResolvedPath = (pathList: string[]) => {
   return _.split(pathList?.[0], /[\\/]/).pop();
 };
 
-const setActionList = (record: ListItem, hideRetry: boolean) => {
-  return _.filter(modelFileActions, (item: { key: string }) => {
+const setActionList = (record: ListItem, restrictions: ConsoleRestrictions) => {
+  const actions = _.filter(modelFileActions, (item: { key: string }) => {
     if (item.key === 'deploy') {
       return record.state === ModelfileStateMap.Ready && !record.is_lora;
     }
     if (item.key === 'retry') {
-      return !hideRetry;
+      return !restrictions.modelFileDownloads;
     }
     return true;
   });
+  // A file outside the model path allow-list cannot be deployed.
+  if (isModelFileAllowed(restrictions, record)) {
+    return actions;
+  }
+  return actions.map((item: any) =>
+    item.key === 'deploy'
+      ? { ...item, props: { ...item.props, disabled: true } }
+      : item
+  );
 };
 
 const TooltipTitle: React.FC<{ path: string }> = ({ path }) => {
@@ -375,7 +388,7 @@ const useFilesColumns = (props: {
         width: 150,
         render: (text: string, record: ListItem) => (
           <DropdownButtons
-            items={setActionList(record, restrictions.modelFileDownloads)}
+            items={setActionList(record, restrictions)}
             onSelect={(val) => handleSelect(val, record)}
           ></DropdownButtons>
         )
