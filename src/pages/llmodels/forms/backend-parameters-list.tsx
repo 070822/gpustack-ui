@@ -1,6 +1,7 @@
 import PluginExtraFields from '@/components/plugin-extra-fields';
 import {
   applyFixedParameters,
+  normalizeParameterRows,
   useConsoleRestrictions
 } from '@/plugins/console-restrictions';
 import { getDocumentationUrl } from '@/utils/documentation';
@@ -233,6 +234,20 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
   }, [backend, flatBackendOptions, routerConfig]);
 
   const handleBackendParametersOnBlur = () => {
+    // Tidy the rows when the policy asks for it; one row may become several.
+    if (restrictions.normalizeParameters) {
+      const current = form.getFieldValue(path('backend_parameters')) || [];
+      const tidy = normalizeParameterRows(current);
+      const next = fixedParameters.length
+        ? applyFixedParameters(tidy, fixedParameters)
+        : tidy;
+      if (!_.isEqual(next, current)) {
+        form.setFieldValue(path('backend_parameters'), next);
+        form
+          .validateFields([path('backend_parameters')])
+          .catch(() => undefined);
+      }
+    }
     onValuesChange?.({}, form.getFieldsValue());
   };
 

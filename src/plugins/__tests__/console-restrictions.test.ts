@@ -10,6 +10,7 @@ import {
   isModelPathAllowed,
   NO_CONSOLE_RESTRICTIONS,
   normalizeModelPath,
+  normalizeParameterRows,
   parameterFlag,
   singleAllowedBackendVersion,
   singleAllowedModelPath,
@@ -163,4 +164,56 @@ test('only fixed flags are locked', () => {
     isFixedParameter(NO_CONSOLE_RESTRICTIONS, '--max-model-len'),
     false
   );
+});
+
+test('parameter rows are tidied into one --flag=value per option', () => {
+  const cases: [string[], string[]][] = [
+    [['--max-model-len   8192'], ['--max-model-len=8192']],
+    [['--max-model-len = 8192'], ['--max-model-len=8192']],
+    [['--max-model-len= 8192'], ['--max-model-len=8192']],
+    [['--max-model-len\t8192'], ['--max-model-len=8192']],
+    [['  --enforce-eager  '], ['--enforce-eager']],
+    [['--a 1 --b=2 --c'], ['--a=1', '--b=2', '--c']],
+    [['--a\t1\t--b 2'], ['--a=1', '--b=2']],
+    [['-tp 2 -pp 1'], ['-tp=2', '-pp=1']],
+    [['--x=-1'], ['--x=-1']],
+    [['--x -1'], ['--x=-1']],
+    [['--x -1 --y -2.5'], ['--x=-1', '--y=-2.5']],
+    [
+      ['--speculative-config {"method": "ngram", "n": 3}'],
+      ['--speculative-config={"method": "ngram", "n": 3}']
+    ],
+    [
+      ['--speculative-config {"a": "--not-a-flag"} --b 1'],
+      ['--speculative-config={"a": "--not-a-flag"}', '--b=1']
+    ],
+    [['--list [1, 2, --3]'], ['--list=[1, 2, --3]']],
+    [
+      ['--chat-template "a  b --c"  --d'],
+      ['--chat-template="a  b --c"', '--d']
+    ],
+    [["--name 'x --y'"], ["--name='x --y'"]],
+    [['--served-model-name a  b'], ['--served-model-name=a  b']],
+    [['--api-key='], ['--api-key=']],
+    [['8192'], ['8192']],
+    [['  8192  '], ['8192']],
+    [['-1'], ['-1']],
+    [['', '   ', '--a'], ['--a']],
+    [
+      ['--a', '1'],
+      ['--a', '1']
+    ]
+  ];
+  cases.forEach(([input, expected]) =>
+    assert.deepEqual(normalizeParameterRows(input), expected, input.join('|'))
+  );
+  assert.deepEqual(normalizeParameterRows(undefined), []);
+});
+
+test('tidying is idempotent', () => {
+  const once = normalizeParameterRows([
+    '--a 1 --b = {"k": [1, 2]}  --c "x y"',
+    '-tp\t2'
+  ]);
+  assert.deepEqual(normalizeParameterRows(once), once);
 });

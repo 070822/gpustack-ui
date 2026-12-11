@@ -4,6 +4,7 @@ import { ProviderValueMap } from '@/pages/cluster-management/config';
 import {
   applyFixedParameters,
   hasFixedParameters,
+  normalizeParameterRows,
   useConsoleRestrictions
 } from '@/plugins/console-restrictions';
 import {
@@ -563,6 +564,25 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     } else {
       allValues.roles = null;
       allValues.disaggregation = null;
+    }
+    // Tidied once more on submit (a row may not have been blurred), before
+    // the fixed parameters are applied.
+    if (restrictions.normalizeParameters) {
+      if (Array.isArray(allValues.backend_parameters)) {
+        allValues.backend_parameters = normalizeParameterRows(
+          allValues.backend_parameters
+        );
+      }
+      allValues.roles = allValues.roles?.map((role: any) =>
+        Array.isArray(role?.backend_parameters)
+          ? {
+              ...role,
+              backend_parameters: normalizeParameterRows(
+                role.backend_parameters
+              )
+            }
+          : role
+      );
     }
     // Parameters an administrator fixed ride along with every engine,
     // whatever the form held (an edited or copied model may predate them).

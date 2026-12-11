@@ -27,6 +27,9 @@ export type ConsoleRestrictions = {
   // `--flag=value` (or a bare `--flag`). The form adds them, overriding the
   // same flag (matched by exact name), and shows them locked.
   fixedParameters?: string[];
+  // Tidy backend parameters into one `--flag=value` row per option as they
+  // are typed and on submit (see `normalizeParameterRows`).
+  normalizeParameters?: boolean;
   // Shown as the tooltip/message on what is greyed out.
   reason?: string;
 };
@@ -215,3 +218,77 @@ export const isFixedParameter = (
     fixedFlags(restrictions.fixedParameters!).has(flag)
   );
 };
+
+// An option starts with `--` or with `-` and a letter; `-1` is a value.
+const OPTION_START = /^-(?:-|[A-Za-z])/;
+
+// One row cut before every option it holds. A cut needs whitespace before
+// the option and lies outside quotes and `{}` / `[]`, so a JSON or quoted
+// value stays whole.
+const splitOptions = (row: string): string[] => {
+  const parts: string[] = [];
+  let quote: string | null = null;
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < row.length; index += 1) {
+    const char = row[index];
+    if (quote) {
+      if (char === '\\') {
+        index += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '{' || char === '[') {
+      depth += 1;
+    } else if ((char === '}' || char === ']') && depth > 0) {
+      depth -= 1;
+    } else if (depth === 0 && /\s/.test(char)) {
+      let next = index;
+      while (next < row.length && /\s/.test(row[next])) {
+        next += 1;
+      }
+      if (next < row.length && OPTION_START.test(row.slice(next, next + 2))) {
+        parts.push(row.slice(start, index));
+        start = next;
+      }
+      index = next - 1;
+    }
+  }
+  parts.push(row.slice(start));
+  return parts.map((part) => part.trim()).filter(Boolean);
+};
+
+// `--flag   value`, `--flag = value`, `--flag= value` -> `--flag=value`;
+// the value is the rest of the option, inner whitespace kept.
+const normalizeOption = (option: string): string => {
+  const match = option.match(/^(-{1,2}[^\s=]+)\s*(=)?\s*([\s\S]*)$/);
+  if (!match) {
+    return option;
+  }
+  const [, flag, equals, value] = match;
+  if (value) {
+    return `${flag}=${value}`;
+  }
+  return equals ? `${flag}=` : flag;
+};
+
+/**
+ * Backend parameter rows in a canonical shape: trimmed, empty rows dropped,
+ * one row per option, `--flag=value`. A row not starting with an option (a
+ * lone value) is kept as it is. Pure and idempotent.
+ */
+export const normalizeParameterRows = (rows?: string[] | null): string[] =>
+  (rows || []).flatMap((raw) => {
+    const row = String(raw ?? '').trim();
+    if (!row) {
+      return [];
+    }
+    if (!OPTION_START.test(row)) {
+      return [row];
+    }
+    return splitOptions(row).map(normalizeOption);
+  });
