@@ -31,6 +31,11 @@ import { useFormContext } from '../config/form-context';
 import { FormData } from '../config/types';
 import { backendOptionsMap } from '../constants/backend-parameters';
 import useCompareEnvs from '../hooks/use-compare-envs';
+import {
+  filterRunnableVersions,
+  hasRunnableVersion,
+  visibleFrameworks
+} from '../utils/accelerator-frameworks';
 import EnvsOverridePopover from './envs-override-popover';
 
 const CaretDownWrapper = styled.span`
@@ -96,7 +101,8 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     flatBackendOptions,
     onBackendChange,
     imageModePicked,
-    setImageModePicked
+    setImageModePicked,
+    gpuOptions
   } = useFormContext();
   // Every Form path below goes through this, so the whole section can move
   // under a role without any field knowing about roles.
@@ -104,6 +110,11 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     namePrefix ? [...namePrefix, ...field] : field;
   const backend = Form.useWatch(path('backend'), form);
   const backendVersion = Form.useWatch(path('backend_version'), form);
+  // Frameworks of the GPUs this user can deploy onto in the selected cluster;
+  // null (nothing to go on) leaves every backend and version listed.
+  const availableFrameworks = visibleFrameworks(
+    (gpuOptions || []).flatMap((worker: any) => worker.children || [])
+  );
   const imageName = Form.useWatch(path('image_name'), form);
   const [showDeprecated, setShowDeprecated] = React.useState<boolean>(false);
   const [versionOpen, setVersionOpen] = React.useState<boolean>(false);
@@ -212,7 +223,13 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     );
 
     const allowedVersions = allowedVersionsFor(restrictions, backend);
-    const versions = (selectedBackend?.versions || []).filter(
+    // Versions built for other accelerators are left out; the stored one
+    // stays so an existing deployment still shows what it runs.
+    const versions = filterRunnableVersions(
+      selectedBackend?.versions || [],
+      availableFrameworks,
+      backendVersion
+    ).filter(
       (item) => !allowedVersions || allowedVersions.includes(item.value)
     );
 
@@ -257,7 +274,14 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
       custom: customVersions,
       deprecated: deprecatedVersions
     };
-  }, [backend, flatBackendOptions, intl, restrictions]);
+  }, [
+    backend,
+    backendVersion,
+    flatBackendOptions,
+    gpuOptions,
+    intl,
+    restrictions
+  ]);
 
   const backendVersionLabelRender = (option: any) => {
     return option.title;
@@ -457,8 +481,12 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     // The custom backend is nothing but an image and a command.
     // `title` is what this select shows as the option name, so only disable.
     // A restricted user also cannot use a backend without any admin-added
-    // version, nor one outside the backend/version allow-list.
+    // version, nor one outside the backend/version allow-list. Nobody can
+    // use a backend whose versions all target accelerators missing here,
+    // unless it is the one already stored.
     const lockCustom = (option: any) =>
+      (option.value !== backend &&
+        !hasRunnableVersion(option.versions, availableFrameworks)) ||
       (restrictions.customImages &&
         option.value === backendOptionsMap.custom) ||
       !isBackendAllowed(restrictions, option.value) ||
@@ -477,7 +505,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
         ? { ...group, options: group.options.map(lockCustom) }
         : lockCustom(group)
     );
-  }, [backendOptions, restrictions]);
+  }, [backend, backendOptions, gpuOptions, restrictions]);
 
   return (
     <>

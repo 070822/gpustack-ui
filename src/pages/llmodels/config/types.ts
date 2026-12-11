@@ -756,6 +756,8 @@ export interface GPUListItem {
   worker_id: number;
   worker_name: string;
   worker_ip: string;
+  // Device runtime framework, e.g. cuda / rocm / cann.
+  type?: string;
 }
 
 export interface CatalogItem {
@@ -981,6 +983,9 @@ export interface BackendOption {
     title?: string;
     env?: Record<string, any>;
     is_deprecated: boolean;
+    // Accelerator frameworks the version targets (cuda / rocm / cann / cpu
+    // ...); absent when the catalog does not say.
+    frameworks?: string[];
   }[];
 }
 
