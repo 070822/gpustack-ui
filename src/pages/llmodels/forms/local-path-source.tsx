@@ -1,5 +1,6 @@
 import {
   hasModelPathAllowList,
+  isModelPathAllowed,
   normalizeModelPath,
   singleAllowedModelPath,
   useConsoleRestrictions
@@ -44,19 +45,27 @@ const LocalPathForm: React.FC = () => {
 
   // A single allowed path is the only possible value, so it is filled in as
   // soon as the local path source is shown, through the same values-change
-  // flow a picked path goes through.
+  // flow a picked path goes through. With several allowed paths, a stored
+  // one outside them (an existing deployment edited or copied after the list
+  // changed) is cleared, so the required rule asks for an allowed one
+  // instead of submitting it.
   useEffect(() => {
-    if (
-      !isLocalSource ||
-      !pinnedPath ||
-      normalizeModelPath(form.getFieldValue('local_path')) ===
-        normalizeModelPath(pinnedPath)
-    ) {
+    if (!isLocalSource || !pathAllowList) {
+      return;
+    }
+    const current = form.getFieldValue('local_path');
+    if (!pinnedPath) {
+      if (current && !isModelPathAllowed(restrictions, current)) {
+        form.setFieldValue('local_path', null);
+      }
+      return;
+    }
+    if (normalizeModelPath(current) === normalizeModelPath(pinnedPath)) {
       return;
     }
     form.setFieldValue('local_path', pinnedPath);
     onValuesChange?.({ local_path: pinnedPath }, form.getFieldsValue());
-  }, [isLocalSource, pinnedPath]);
+  }, [isLocalSource, pinnedPath, restrictions.allowedModelPaths?.join('\n')]);
 
   if (!isLocalSource) {
     return null;

@@ -318,8 +318,40 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
   // hook; this effect only enforces the pin whenever the stored pair differs
   // from it, running the regular backend change first so its defaults apply.
   const pinningRef = useRef(false);
+
+  // With several allowed pairs nothing can be picked automatically, but a
+  // stored version outside them, or an image (which the list rules out), is
+  // cleared: an existing deployment edited or copied after the list changed
+  // would otherwise submit it unchanged. The required rule then asks for an
+  // allowed version; parameters and environment are left as they are.
+  const clearDisallowedVersion = () => {
+    const storedBackend = form.getFieldValue(path('backend'));
+    const storedVersion = form.getFieldValue(path('backend_version'));
+    const allowed = allowedVersionsFor(restrictions, storedBackend) || [];
+    const clearVersion = !!storedVersion && !allowed.includes(storedVersion);
+    const clearImage =
+      storedBackend !== backendOptionsMap.custom &&
+      !!form.getFieldValue(path('image_name'));
+    if (!clearVersion && !clearImage) {
+      return;
+    }
+    if (clearVersion) {
+      form.setFieldValue(path('backend_version'), null);
+    }
+    if (clearImage) {
+      setImageModePicked(false);
+      form.setFieldValue(path('image_name'), null);
+      form.setFieldValue(path('run_command'), null);
+    }
+    notifyValuesChange({});
+  };
+
   useEffect(() => {
-    if (!pinnedPair || pinningRef.current) {
+    if (pinningRef.current || !versionAllowList) {
+      return;
+    }
+    if (!pinnedPair) {
+      clearDisallowedVersion();
       return;
     }
     const option = flatBackendOptions.find(
@@ -357,8 +389,10 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
   }, [
     pinnedPair?.backend,
     pinnedPair?.version,
+    restrictions.allowedBackendVersions,
     backend,
     backendVersion,
+    imageName,
     flatBackendOptions
   ]);
 
@@ -453,6 +487,19 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
           {
             required: true,
             message: getRuleMessage('select', 'models.form.backend')
+          },
+          // A stored backend outside the allow-list stays selected (its
+          // option is only disabled) and must not be submitted.
+          {
+            validator: (_rule, value) =>
+              !value || isBackendAllowed(restrictions, value)
+                ? Promise.resolve()
+                : Promise.reject(
+                    new Error(
+                      restrictions.reason ||
+                        getRuleMessage('select', 'models.form.backend')
+                    )
+                  )
           }
         ]}
       >
