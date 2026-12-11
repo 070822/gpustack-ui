@@ -162,6 +162,7 @@ export default {
   'models.table.layers': 'レイヤー',
   'models.form.backend': 'バックエンド',
   'models.form.backend_parameters': 'バックエンドパラメータ',
+  'models.form.backend_parameters.fixed': '管理者により固定',
   'models.instance.params.configured': 'ユーザー設定',
   'models.instance.params.autoInjected': '自動注入パラメータ',
   'models.search.gguf.tips':

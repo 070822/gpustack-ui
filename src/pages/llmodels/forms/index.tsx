@@ -2,6 +2,11 @@ import { PageAction } from '@/config';
 import { PageActionType } from '@/config/types';
 import { ProviderValueMap } from '@/pages/cluster-management/config';
 import {
+  applyFixedParameters,
+  hasFixedParameters,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
+import {
   CollapsePanel,
   IconFont,
   ScrollSpyTabs,
@@ -24,6 +29,7 @@ import {
   modelSourceMap,
   PD_ELIGIBLE_BACKENDS,
   PD_MODE_CUSTOM,
+  RoleValueMap,
   ScheduleValueMap
 } from '../config';
 import { FormContext } from '../config/form-context';
@@ -143,6 +149,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
   const { imageModePicked, setImageModePicked, applyRuntimeChoice } =
     useRuntimeChoiceMode(form, initialValues);
   const intl = useIntl();
+  const restrictions = useConsoleRestrictions();
   const [activeKey, setActiveKey] = React.useState<string[]>([]);
   const [submitAttempted, setSubmitAttempted] = React.useState(false);
   const { modelContextData, fetchContextLength } = useQueryContextLength();
@@ -556,6 +563,26 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     } else {
       allValues.roles = null;
       allValues.disaggregation = null;
+    }
+    // Parameters an administrator fixed ride along with every engine,
+    // whatever the form held (an edited or copied model may predate them).
+    if (hasFixedParameters(restrictions)) {
+      allValues.backend_parameters = applyFixedParameters(
+        allValues.backend_parameters,
+        restrictions.fixedParameters
+      );
+      allValues.roles = allValues.roles?.map((role: any) =>
+        role?.name !== RoleValueMap.Router &&
+        Array.isArray(role?.backend_parameters)
+          ? {
+              ...role,
+              backend_parameters: applyFixedParameters(
+                role.backend_parameters,
+                restrictions.fixedParameters
+              )
+            }
+          : role
+      );
     }
     allValues.scaling_schedule = getScalingSchedulePayload(
       allValues.scaling_schedule,

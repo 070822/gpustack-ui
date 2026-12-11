@@ -163,6 +163,7 @@ export default {
   'models.table.layers': 'Слои',
   'models.form.backend': 'Бэкенд',
   'models.form.backend_parameters': 'Параметры бэкенда',
+  'models.form.backend_parameters.fixed': 'Зафиксировано администратором',
   'models.instance.params.configured': 'Задано пользователем',
   'models.instance.params.autoInjected': 'Автовнедрённые параметры',
   'models.search.gguf.tips':

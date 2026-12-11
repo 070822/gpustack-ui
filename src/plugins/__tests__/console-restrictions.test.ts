@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   allowedVersionsFor,
+  applyFixedParameters,
   ConsoleRestrictions,
   isBackendAllowed,
+  isFixedParameter,
   isModelFileAllowed,
   isModelPathAllowed,
   NO_CONSOLE_RESTRICTIONS,
   normalizeModelPath,
+  parameterFlag,
   singleAllowedBackendVersion,
-  singleAllowedModelPath
+  singleAllowedModelPath,
+  withoutFixedParameters
 } from '../console-restrictions';
 
 const withLists = (
@@ -94,5 +98,69 @@ test('a single pair is reported as the pinned one', () => {
   assert.deepEqual(
     singleAllowedBackendVersion(withLists({ allowedBackendVersions: [pair] })),
     pair
+  );
+});
+
+test('a flag is its exact name, whatever the value form', () => {
+  assert.equal(parameterFlag('--max-model-len=8192'), '--max-model-len');
+  assert.equal(parameterFlag('--max-model-len 8192'), '--max-model-len');
+  assert.equal(parameterFlag('--max_model_len=8192'), '--max_model_len');
+  assert.equal(parameterFlag('-tp 2'), '-tp');
+  assert.equal(parameterFlag(' --enforce-eager '), '--enforce-eager');
+  assert.equal(parameterFlag('8192'), null);
+  assert.equal(parameterFlag(''), null);
+});
+
+test('fixed parameters replace the same flag in any value form', () => {
+  const fixed = ['--max-model-len=8192'];
+  assert.deepEqual(
+    applyFixedParameters(
+      ['--max-model-len=4096', '--tensor-parallel-size=2'],
+      fixed
+    ),
+    ['--max-model-len=8192', '--tensor-parallel-size=2']
+  );
+  // Another spelling is another option: it is kept.
+  assert.deepEqual(applyFixedParameters(['--max_model_len=4096'], fixed), [
+    '--max-model-len=8192',
+    '--max_model_len=4096'
+  ]);
+  assert.deepEqual(applyFixedParameters(['-tp', '4', '--x'], ['-tp 2']), [
+    '-tp 2',
+    '--x'
+  ]);
+  assert.deepEqual(
+    applyFixedParameters(['--max-model-len', '4096', '--enforce-eager'], fixed),
+    ['--max-model-len=8192', '--enforce-eager']
+  );
+  assert.deepEqual(applyFixedParameters(['--max-model-len 4096'], fixed), [
+    '--max-model-len=8192'
+  ]);
+  assert.deepEqual(applyFixedParameters(undefined, fixed), fixed);
+  assert.deepEqual(applyFixedParameters(['--a=1'], []), ['--a=1']);
+  assert.deepEqual(applyFixedParameters(['--a=1'], undefined), ['--a=1']);
+});
+
+test('a bare flag keeps its next row when that row is another flag', () => {
+  assert.deepEqual(
+    withoutFixedParameters(
+      ['--enforce-eager', '--max-model-len=1'],
+      ['--enforce-eager']
+    ),
+    ['--max-model-len=1']
+  );
+});
+
+test('only fixed flags are locked', () => {
+  const restrictions: ConsoleRestrictions = {
+    ...NO_CONSOLE_RESTRICTIONS,
+    fixedParameters: ['--max-model-len=8192']
+  };
+  assert.equal(isFixedParameter(restrictions, '--max-model-len 1'), true);
+  assert.equal(isFixedParameter(restrictions, '--max_model_len=1'), false);
+  assert.equal(isFixedParameter(restrictions, '--max-num-seqs=1'), false);
+  assert.equal(
+    isFixedParameter(NO_CONSOLE_RESTRICTIONS, '--max-model-len'),
+    false
   );
 });

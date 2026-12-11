@@ -160,6 +160,7 @@ export default {
   'models.table.layers': 'Katmanlar',
   'models.form.backend': 'Altyapı',
   'models.form.backend_parameters': 'Altyapı Parametreleri',
+  'models.form.backend_parameters.fixed': 'Yönetici tarafından sabitlendi',
   'models.instance.params.configured': 'Kullanıcı Tarafından Yapılandırıldı',
   'models.instance.params.autoInjected': 'Otomatik Enjekte Edilen Parametreler',
   'models.search.gguf.tips':

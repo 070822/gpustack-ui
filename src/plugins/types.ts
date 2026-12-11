@@ -87,7 +87,24 @@ export interface LoginPlugin {
     userInfo: any,
     ctx: { request: <T = any>(url: string, options?: any) => Promise<T> }
   ) => Promise<void> | void;
+  /**
+   * Called for every 403 answer before the error message shows. Return true
+   * when the plugin took care of it; the message is then skipped.
+   *
+   * `signOut` ends the session (logout, cleared user state), returns to the
+   * login page and shows `notice` there: a string, or a message id (with
+   * values) of the merged locales. Calls while one is under way are
+   * ignored, so a burst of refused requests signs out once.
+   */
+  onAccessDenied?: (
+    error: any,
+    ctx: { signOut: (notice?: SignOutNotice) => void }
+  ) => boolean | void;
 }
+
+export type SignOutNotice =
+  | string
+  | { id: string; values?: Record<string, any> };
 
 /**
  * resolved logo URLs for sidebar and collapsed-state mini icon

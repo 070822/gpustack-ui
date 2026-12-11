@@ -1,8 +1,14 @@
 import PluginExtraFields from '@/components/plugin-extra-fields';
+import {
+  applyFixedParameters,
+  useConsoleRestrictions
+} from '@/plugins/console-restrictions';
 import { getDocumentationUrl } from '@/utils/documentation';
+import { LockOutlined } from '@ant-design/icons';
 import { AutoComplete, ListInput } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
-import { Form } from 'antd';
+import { Form, Input, Tooltip } from 'antd';
+import { createStyles } from 'antd-style';
 import _ from 'lodash';
 import { useMemo, useState } from 'react';
 import { backendParamsHolderTips, getBackendParamsTips } from '../config';
@@ -75,6 +81,71 @@ const ParameterInput = ({
   );
 };
 
+const useStyles = createStyles(({ css }) => ({
+  // A locked row keeps its place in the list but loses its remove button.
+  locked: css`
+    .list-item:has(.fixed-parameter) > .btn {
+      display: none;
+    }
+  `
+}));
+
+// A row set by an administrator: shown in place, not editable.
+const FixedParameterInput = ({ value }: { value: string }) => {
+  const intl = useIntl();
+  const tip = intl.formatMessage({
+    id: 'models.form.backend_parameters.fixed'
+  });
+  return (
+    <Input
+      className="fixed-parameter"
+      value={value}
+      disabled
+      suffix={
+        <Tooltip title={tip}>
+          <LockOutlined aria-label={tip} />
+        </Tooltip>
+      }
+      style={{ flex: 1, minWidth: 0 }}
+    />
+  );
+};
+
+/**
+ * The parameter list with the administrator's fixed parameters always in
+ * it: they lead the list, replace any row setting the same flag, and cannot
+ * be edited or removed. Without fixed parameters it is the plain list.
+ */
+const ParametersListInput = ({
+  value,
+  onChange,
+  fixed,
+  ...props
+}: React.ComponentProps<typeof ListInput> & { fixed: string[] }) => {
+  const { styles } = useStyles();
+  if (!fixed.length) {
+    return <ListInput value={value} onChange={onChange} {...props} />;
+  }
+  const pinned = new Set(fixed.map((item) => item.trim()));
+  const renderItem = props.renderItem;
+  return (
+    <div className={styles.locked}>
+      <ListInput
+        {...props}
+        value={applyFixedParameters(value, fixed)}
+        onChange={(next) => onChange?.(applyFixedParameters(next, fixed))}
+        renderItem={(data, handlers) =>
+          pinned.has(String(data.value ?? '').trim()) ? (
+            <FixedParameterInput value={data.value} />
+          ) : (
+            renderItem?.(data, handlers)
+          )
+        }
+      />
+    </div>
+  );
+};
+
 interface BackendParametersListProps {
   /**
    * Renders the same field at a nested Form path (e.g. `['roles', 0]`).
@@ -91,6 +162,10 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
 }) => {
   const intl = useIntl();
   const { onValuesChange, flatBackendOptions } = useFormContext();
+  const restrictions = useConsoleRestrictions();
+  // Fixed parameters are engine parameters: a router's list is left alone.
+  const fixedParameters =
+    router === undefined ? restrictions.fixedParameters || [] : [];
   const form = Form.useFormInstance();
   const path = (...field: (string | number)[]) =>
     namePrefix ? [...namePrefix, ...field] : field;
@@ -202,7 +277,8 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
         }
       ]}
     >
-      <ListInput
+      <ParametersListInput
+        fixed={fixedParameters}
         trim={false}
         placeholder={
           holder
@@ -258,7 +334,7 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
             </span>
           )
         }
-      ></ListInput>
+      />
     </Form.Item>
   );
 };

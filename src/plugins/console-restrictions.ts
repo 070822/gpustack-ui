@@ -23,6 +23,10 @@ export type ConsoleRestrictions = {
   // When set (non-empty), only these backend/version pairs may be used. A
   // single pair pins both selects to it.
   allowedBackendVersions?: { backend: string; version: string }[];
+  // When set (non-empty), backend parameters every deployment carries, as
+  // `--flag=value` (or a bare `--flag`). The form adds them, overriding the
+  // same flag (matched by exact name), and shows them locked.
+  fixedParameters?: string[];
   // Shown as the tooltip/message on what is greyed out.
   reason?: string;
 };
@@ -141,3 +145,73 @@ export const singleAllowedBackendVersion = (
   restrictions.allowedBackendVersions?.length === 1
     ? restrictions.allowedBackendVersions[0]
     : null;
+
+export const hasFixedParameters = (restrictions: ConsoleRestrictions) =>
+  !!restrictions.fixedParameters?.length;
+
+// The option a parameter sets, by its exact name: `--a-b=1`, `--a-b 1` and
+// `--a-b` all set `--a-b`; `-tp 2` sets `-tp`. Other spellings (`--a_b`, an
+// abbreviation) are other names. Not an option (a bare value): null.
+export const parameterFlag = (parameter?: string | null): string | null => {
+  const text = (parameter || '').trim();
+  if (!/^-{1,2}[^-\s=]/.test(text)) {
+    return null;
+  }
+  return text.split(/[=\s]/)[0];
+};
+
+const fixedFlags = (fixed: string[]) =>
+  new Set(fixed.map(parameterFlag).filter((flag): flag is string => !!flag));
+
+// The parameters without any that set a fixed flag. A bare `--flag` row
+// followed by a value row (`--flag`, `8192`) drops both.
+export const withoutFixedParameters = (
+  parameters: string[] | null | undefined,
+  fixed: string[] | null | undefined
+): string[] => {
+  const list = parameters || [];
+  const flags = fixedFlags(fixed || []);
+  if (!flags.size) {
+    return list;
+  }
+  const result: string[] = [];
+  for (let index = 0; index < list.length; index += 1) {
+    const item = list[index];
+    const flag = parameterFlag(item);
+    if (!flag || !flags.has(flag)) {
+      result.push(item);
+      continue;
+    }
+    const bare = !/[=\s]/.test(item.trim());
+    const next = list[index + 1];
+    if (bare && next != null && parameterFlag(next) === null) {
+      index += 1;
+    }
+  }
+  return result;
+};
+
+// The fixed parameters first, then the others with every row that set one of
+// the fixed flags taken out.
+export const applyFixedParameters = (
+  parameters: string[] | null | undefined,
+  fixed: string[] | null | undefined
+): string[] => {
+  const pinned = (fixed || []).map((item) => item.trim()).filter(Boolean);
+  if (!pinned.length) {
+    return parameters || [];
+  }
+  return [...pinned, ...withoutFixedParameters(parameters, pinned)];
+};
+
+export const isFixedParameter = (
+  restrictions: ConsoleRestrictions,
+  parameter?: string | null
+) => {
+  const flag = parameterFlag(parameter);
+  return (
+    !!flag &&
+    hasFixedParameters(restrictions) &&
+    fixedFlags(restrictions.fixedParameters!).has(flag)
+  );
+};

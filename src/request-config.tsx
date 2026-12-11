@@ -1,9 +1,12 @@
 import { userAtom } from '@/atoms/user';
 import { clearAtomStorage } from '@/atoms/utils';
-import { history, RequestConfig } from '@umijs/max';
+import { getIntl, history, RequestConfig } from '@umijs/max';
 import { message } from 'antd';
 import { DEFAULT_ENTER_PAGE } from './config/settings';
 import ErrorMessageContent from './pages/_components/error-message-content';
+import { logout } from './pages/login/apis';
+import { getGPUStackPlugin } from './plugins';
+import type { SignOutNotice } from './plugins/types';
 import {
   extraRequestInterceptors,
   extraResponseInterceptors
@@ -37,6 +40,48 @@ const getFastApiDetailMessage = (detail: unknown): string | undefined => {
   return (relevant ?? detail[0])?.msg;
 };
 
+// Set while a plugin-requested sign-out runs: further refusals (and the 401s
+// of requests still in flight) neither toast nor sign out again.
+let signingOut = false;
+
+const SIGN_OUT_SETTLE_MS = 3000;
+
+const signOut = async (notice?: SignOutNotice) => {
+  if (signingOut) {
+    return;
+  }
+  signingOut = true;
+  try {
+    await logout();
+  } finally {
+    history.push(DEFAULT_ENTER_PAGE.login, { replace: true });
+    if (notice) {
+      message.warning({
+        content:
+          typeof notice === 'string'
+            ? notice
+            : getIntl().formatMessage({ id: notice.id }, notice.values),
+        duration: 10
+      });
+    }
+    setTimeout(() => {
+      signingOut = false;
+    }, SIGN_OUT_SETTLE_MS);
+  }
+};
+
+// Whether a plugin handled a refused request itself.
+const accessDeniedHandled = (error: any) => {
+  try {
+    return !!getGPUStackPlugin()?.login?.onAccessDenied?.(error, {
+      signOut
+    });
+  } catch (err) {
+    console.error('onAccessDenied plugin hook error:', err);
+    return false;
+  }
+};
+
 export const requestConfig: RequestConfig = {
   errorConfig: {
     errorThrower: (res: any) => {
@@ -44,6 +89,12 @@ export const requestConfig: RequestConfig = {
     },
     errorHandler: (error: any, opts: any) => {
       const { message: errorMessage, response } = error;
+      if (signingOut) {
+        return;
+      }
+      if (response?.status === 403 && accessDeniedHandled(error)) {
+        return;
+      }
       // FastAPI validation errors arrive as `{ detail: [{ msg, ... }, ...] }`.
       // `config` is validated as a discriminated union across all provider
       // types, so the array also carries one `literal_error` per non-matching

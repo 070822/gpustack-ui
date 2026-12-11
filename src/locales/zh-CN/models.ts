@@ -153,6 +153,7 @@ export default {
   'models.table.layers': '层',
   'models.form.backend': '后端',
   'models.form.backend_parameters': '后端参数',
+  'models.form.backend_parameters.fixed': '由管理员固定',
   'models.instance.params.configured': '用户配置',
   'models.instance.params.autoInjected': '自动注入参数',
   'models.search.gguf.tips':

@@ -159,6 +159,7 @@ export default {
   'models.table.layers': 'Layers',
   'models.form.backend': 'Backend',
   'models.form.backend_parameters': 'Backend Parameters',
+  'models.form.backend_parameters.fixed': 'Fixed by the administrator',
   'models.instance.params.configured': 'User Configured',
   'models.instance.params.autoInjected': 'Auto-injected Parameters',
   'models.search.gguf.tips':
