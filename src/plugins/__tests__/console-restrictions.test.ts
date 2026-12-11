@@ -4,10 +4,15 @@ import {
   allowedVersionsFor,
   applyFixedParameters,
   ConsoleRestrictions,
+  disableRemoteSources,
+  FixedParameter,
+  fixedParametersFor,
+  fixedParameterText,
   isBackendAllowed,
   isFixedParameter,
   isModelFileAllowed,
   isModelPathAllowed,
+  isRemoteSource,
   NO_CONSOLE_RESTRICTIONS,
   normalizeModelPath,
   normalizeParameterRows,
@@ -113,7 +118,7 @@ test('a flag is its exact name, whatever the value form', () => {
 });
 
 test('fixed parameters replace the same flag in any value form', () => {
-  const fixed = ['--max-model-len=8192'];
+  const fixed: FixedParameter[] = [{ flag: '--max-model-len', value: '8192' }];
   assert.deepEqual(
     applyFixedParameters(
       ['--max-model-len=4096', '--tensor-parallel-size=2'],
@@ -121,15 +126,15 @@ test('fixed parameters replace the same flag in any value form', () => {
     ),
     ['--max-model-len=8192', '--tensor-parallel-size=2']
   );
-  // Another spelling is another option: it is kept.
+  // Another spelling is another option unless listed as an alias.
   assert.deepEqual(applyFixedParameters(['--max_model_len=4096'], fixed), [
     '--max-model-len=8192',
     '--max_model_len=4096'
   ]);
-  assert.deepEqual(applyFixedParameters(['-tp', '4', '--x'], ['-tp 2']), [
-    '-tp 2',
-    '--x'
-  ]);
+  assert.deepEqual(
+    applyFixedParameters(['-tp', '4', '--x'], [{ flag: '-tp', value: '2' }]),
+    ['-tp=2', '--x']
+  );
   assert.deepEqual(
     applyFixedParameters(['--max-model-len', '4096', '--enforce-eager'], fixed),
     ['--max-model-len=8192', '--enforce-eager']
@@ -137,29 +142,88 @@ test('fixed parameters replace the same flag in any value form', () => {
   assert.deepEqual(applyFixedParameters(['--max-model-len 4096'], fixed), [
     '--max-model-len=8192'
   ]);
-  assert.deepEqual(applyFixedParameters(undefined, fixed), fixed);
+  assert.deepEqual(applyFixedParameters(undefined, fixed), [
+    '--max-model-len=8192'
+  ]);
   assert.deepEqual(applyFixedParameters(['--a=1'], []), ['--a=1']);
   assert.deepEqual(applyFixedParameters(['--a=1'], undefined), ['--a=1']);
+});
+
+test('aliases are stripped but only the primary flag is written', () => {
+  const fixed: FixedParameter[] = [
+    { flag: '--max-model-len', aliases: ['--max_model_len'], value: '8192' },
+    { flag: '--enforce-eager', aliases: ['--enforce_eager'], value: null }
+  ];
+  assert.deepEqual(
+    applyFixedParameters(
+      [
+        '--max_model_len',
+        '4096',
+        '--enforce_eager',
+        '--max-model-len 1',
+        '--dtype=half'
+      ],
+      fixed
+    ),
+    ['--max-model-len=8192', '--enforce-eager', '--dtype=half']
+  );
+  assert.equal(fixedParameterText({ flag: ' --x ', value: '' }), '--x');
+  assert.equal(fixedParameterText({ flag: '--x', value: ' 1 ' }), '--x=1');
+});
+
+test('fixed parameters apply to their backends only', () => {
+  const fixed: FixedParameter[] = [
+    { flag: '--max-model-len', value: '8192', backends: ['vLLM'] },
+    { flag: '--context-length', value: '8192', backends: ['SGLang'] },
+    { flag: '--seed', value: '1', backends: [] },
+    { flag: '', value: '1' }
+  ];
+  const flags = (backend?: string | null) =>
+    fixedParametersFor(fixed, backend).map((rule) => rule.flag);
+  assert.deepEqual(flags('vLLM'), ['--max-model-len', '--seed']);
+  assert.deepEqual(flags('vllm'), ['--max-model-len', '--seed']);
+  assert.deepEqual(flags('SGLang'), ['--context-length', '--seed']);
+  assert.deepEqual(flags(undefined), ['--seed']);
+  assert.deepEqual(fixedParametersFor(undefined, 'vLLM'), []);
+  // A row for another backend's rule is left alone.
+  assert.deepEqual(
+    applyFixedParameters(
+      ['--context-length=4096', '--max-model-len=1'],
+      fixedParametersFor(fixed, 'vLLM')
+    ),
+    ['--max-model-len=8192', '--seed=1', '--context-length=4096']
+  );
 });
 
 test('a bare flag keeps its next row when that row is another flag', () => {
   assert.deepEqual(
     withoutFixedParameters(
       ['--enforce-eager', '--max-model-len=1'],
-      ['--enforce-eager']
+      [{ flag: '--enforce-eager' }]
     ),
     ['--max-model-len=1']
   );
 });
 
-test('only fixed flags are locked', () => {
+test('only fixed flags and their aliases are locked', () => {
   const restrictions: ConsoleRestrictions = {
     ...NO_CONSOLE_RESTRICTIONS,
-    fixedParameters: ['--max-model-len=8192']
+    fixedParameters: [
+      { flag: '--max-model-len', aliases: ['--max_model_len'], value: '8192' },
+      { flag: '--context-length', value: '1', backends: ['SGLang'] }
+    ]
   };
   assert.equal(isFixedParameter(restrictions, '--max-model-len 1'), true);
-  assert.equal(isFixedParameter(restrictions, '--max_model_len=1'), false);
+  assert.equal(isFixedParameter(restrictions, '--max_model_len=1'), true);
   assert.equal(isFixedParameter(restrictions, '--max-num-seqs=1'), false);
+  assert.equal(
+    isFixedParameter(restrictions, '--context-length=2', 'vLLM'),
+    false
+  );
+  assert.equal(
+    isFixedParameter(restrictions, '--context-length=2', 'SGLang'),
+    true
+  );
   assert.equal(
     isFixedParameter(NO_CONSOLE_RESTRICTIONS, '--max-model-len'),
     false
@@ -216,4 +280,23 @@ test('tidying is idempotent', () => {
     '-tp\t2'
   ]);
   assert.deepEqual(normalizeParameterRows(once), once);
+});
+
+test('remote sources, the catalog included, are greyed out', () => {
+  const options = [
+    { key: 'catalog' },
+    { key: 'huggingface' },
+    { value: 'model_scope' },
+    { key: 'local_path' },
+    { key: 'import_yaml' }
+  ];
+  const restricted = { ...NO_CONSOLE_RESTRICTIONS, remoteModelSources: true };
+  assert.deepEqual(
+    disableRemoteSources(options, restricted).map((o: any) => !!o.disabled),
+    [true, true, true, false, false]
+  );
+  assert.equal(disableRemoteSources(options, NO_CONSOLE_RESTRICTIONS), options);
+  assert.equal(isRemoteSource('catalog'), true);
+  assert.equal(isRemoteSource('local_path'), false);
+  assert.equal(isRemoteSource(undefined), false);
 });

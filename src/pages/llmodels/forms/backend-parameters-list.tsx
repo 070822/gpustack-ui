@@ -1,6 +1,9 @@
 import PluginExtraFields from '@/components/plugin-extra-fields';
 import {
   applyFixedParameters,
+  FixedParameter,
+  fixedParametersFor,
+  fixedParameterText,
   normalizeParameterRows,
   useConsoleRestrictions
 } from '@/plugins/console-restrictions';
@@ -114,20 +117,21 @@ const FixedParameterInput = ({ value }: { value: string }) => {
 
 /**
  * The parameter list with the administrator's fixed parameters always in
- * it: they lead the list, replace any row setting the same flag, and cannot
- * be edited or removed. Without fixed parameters it is the plain list.
+ * it: they lead the list, replace any row setting the same flag or one of
+ * its aliases, and cannot be edited or removed. Without fixed parameters it
+ * is the plain list.
  */
 const ParametersListInput = ({
   value,
   onChange,
   fixed,
   ...props
-}: React.ComponentProps<typeof ListInput> & { fixed: string[] }) => {
+}: React.ComponentProps<typeof ListInput> & { fixed: FixedParameter[] }) => {
   const { styles } = useStyles();
   if (!fixed.length) {
     return <ListInput value={value} onChange={onChange} {...props} />;
   }
-  const pinned = new Set(fixed.map((item) => item.trim()));
+  const pinned = new Set(fixed.map(fixedParameterText));
   const renderItem = props.renderItem;
   return (
     <div className={styles.locked}>
@@ -164,9 +168,6 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
   const intl = useIntl();
   const { onValuesChange, flatBackendOptions } = useFormContext();
   const restrictions = useConsoleRestrictions();
-  // Fixed parameters are engine parameters: a router's list is left alone.
-  const fixedParameters =
-    router === undefined ? restrictions.fixedParameters || [] : [];
   const form = Form.useFormInstance();
   const path = (...field: (string | number)[]) =>
     namePrefix ? [...namePrefix, ...field] : field;
@@ -179,6 +180,12 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
   const roleBackend = Form.useWatch(path('backend'), form);
   const modelBackend = Form.useWatch('backend', form);
   const backend = roleBackend ?? modelBackend;
+  // Fixed parameters are engine parameters: a router's list is left alone.
+  // Only the rules for the engine this list runs on apply.
+  const fixedParameters =
+    router === undefined
+      ? fixedParametersFor(restrictions.fixedParameters, backend)
+      : [];
   const parameters = Form.useWatch(path('backend_parameters'), form);
   const env = Form.useWatch('env', { form, preserve: true });
   const roles = Form.useWatch('roles', { form, preserve: true });

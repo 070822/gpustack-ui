@@ -1,11 +1,24 @@
 import { getGPUStackPlugin } from './index';
 
+// A backend parameter every deployment has to carry. `flag` is the spelling
+// written into the form; `aliases` are other spellings of the same option,
+// only recognized (a row using one is replaced, never written). `value`
+// empty/null: a bare switch. `backends`: the backends it applies to
+// (compared case-insensitively); empty: every backend.
+export type FixedParameter = {
+  flag: string;
+  aliases?: string[];
+  value?: string | null;
+  backends?: string[];
+};
+
 // Actions a plugin may switch off for the signed-in user, so the console
 // can grey out entry points the server would reject anyway. Without a
 // plugin (or without the hook) nothing is restricted.
 export type ConsoleRestrictions = {
   // Deploying from, or downloading model files from, Hugging Face or
   // ModelScope (including the catalog, which deploys from those hubs).
+  // Every entry point leading there is greyed out (see `isRemoteSource`).
   remoteModelSources: boolean;
   // Adding model files and retrying their download.
   modelFileDownloads: boolean;
@@ -23,10 +36,11 @@ export type ConsoleRestrictions = {
   // When set (non-empty), only these backend/version pairs may be used. A
   // single pair pins both selects to it.
   allowedBackendVersions?: { backend: string; version: string }[];
-  // When set (non-empty), backend parameters every deployment carries, as
-  // `--flag=value` (or a bare `--flag`). The form adds them, overriding the
-  // same flag (matched by exact name), and shows them locked.
-  fixedParameters?: string[];
+  // When set (non-empty), backend parameters every deployment carries. For
+  // the selected backend the form adds each as `flag[=value]`, drops rows
+  // setting its flag or an alias (matched by exact name), and shows it
+  // locked.
+  fixedParameters?: FixedParameter[];
   // Tidy backend parameters into one `--flag=value` row per option as they
   // are typed and on submit (see `normalizeParameterRows`).
   normalizeParameters?: boolean;
@@ -51,8 +65,15 @@ export const useConsoleRestrictions = (): ConsoleRestrictions => {
   return usePluginRestrictions?.() ?? NO_CONSOLE_RESTRICTIONS;
 };
 
-// Marks the Hugging Face / ModelScope entries of a source list as disabled.
-// No `title`: some selects render it as the option name.
+// Deployment sources that pull weights from the internet: Hugging Face,
+// ModelScope, and the catalog (its entries deploy from those hubs).
+const REMOTE_SOURCES = new Set(['huggingface', 'model_scope', 'catalog']);
+
+export const isRemoteSource = (source?: string | null) =>
+  !!source && REMOTE_SOURCES.has(source);
+
+// Marks the remote entries of a source list (see `isRemoteSource`) as
+// disabled. No `title`: some selects render it as the option name.
 export const disableRemoteSources = <
   T extends { value?: string; key?: string }
 >(
@@ -62,12 +83,9 @@ export const disableRemoteSources = <
   if (!restrictions.remoteModelSources) {
     return options;
   }
-  return options.map((item) => {
-    const value = item.value ?? item.key;
-    return value === 'huggingface' || value === 'model_scope'
-      ? { ...item, disabled: true }
-      : item;
-  });
+  return options.map((item) =>
+    isRemoteSource(item.value ?? item.key) ? { ...item, disabled: true } : item
+  );
 };
 
 // A version an admin added: core names every added version of a built-in or
@@ -163,14 +181,42 @@ export const parameterFlag = (parameter?: string | null): string | null => {
   return text.split(/[=\s]/)[0];
 };
 
-const fixedFlags = (fixed: string[]) =>
-  new Set(fixed.map(parameterFlag).filter((flag): flag is string => !!flag));
+// The fixed parameters that apply to `backend`. A rule naming backends
+// never applies to an unknown backend.
+export const fixedParametersFor = (
+  fixed: FixedParameter[] | null | undefined,
+  backend?: string | null
+): FixedParameter[] => {
+  const target = (backend || '').trim().toLowerCase();
+  return (fixed || []).filter(
+    (rule) =>
+      !!rule?.flag?.trim() &&
+      (!rule.backends?.length ||
+        (!!target &&
+          rule.backends.some((item) => item.trim().toLowerCase() === target)))
+  );
+};
 
-// The parameters without any that set a fixed flag. A bare `--flag` row
-// followed by a value row (`--flag`, `8192`) drops both.
+// The row a fixed parameter is written as: `flag=value`, or the bare flag.
+export const fixedParameterText = (rule: FixedParameter): string => {
+  const flag = rule.flag.trim();
+  const value = rule.value == null ? '' : String(rule.value).trim();
+  return value ? `${flag}=${value}` : flag;
+};
+
+const fixedFlags = (fixed: FixedParameter[]) =>
+  new Set(
+    fixed
+      .flatMap((rule) => [rule.flag, ...(rule.aliases || [])])
+      .map((name) => (name || '').trim())
+      .filter(Boolean)
+  );
+
+// The parameters without any that set a fixed flag or one of its aliases.
+// A bare `--flag` row followed by a value row (`--flag`, `8192`) drops both.
 export const withoutFixedParameters = (
   parameters: string[] | null | undefined,
-  fixed: string[] | null | undefined
+  fixed: FixedParameter[] | null | undefined
 ): string[] => {
   const list = parameters || [];
   const flags = fixedFlags(fixed || []);
@@ -194,28 +240,34 @@ export const withoutFixedParameters = (
   return result;
 };
 
-// The fixed parameters first, then the others with every row that set one of
-// the fixed flags taken out.
+// The fixed parameters (pass only those for the deployment's backend, see
+// `fixedParametersFor`) first, as `flag[=value]`, then the others with every
+// row that set one of their flags or aliases taken out.
 export const applyFixedParameters = (
   parameters: string[] | null | undefined,
-  fixed: string[] | null | undefined
+  fixed: FixedParameter[] | null | undefined
 ): string[] => {
-  const pinned = (fixed || []).map((item) => item.trim()).filter(Boolean);
-  if (!pinned.length) {
+  const rules = (fixed || []).filter((rule) => !!rule?.flag?.trim());
+  if (!rules.length) {
     return parameters || [];
   }
-  return [...pinned, ...withoutFixedParameters(parameters, pinned)];
+  return [
+    ...rules.map(fixedParameterText),
+    ...withoutFixedParameters(parameters, rules)
+  ];
 };
 
 export const isFixedParameter = (
   restrictions: ConsoleRestrictions,
-  parameter?: string | null
+  parameter: string | null | undefined,
+  backend?: string | null
 ) => {
   const flag = parameterFlag(parameter);
   return (
     !!flag &&
-    hasFixedParameters(restrictions) &&
-    fixedFlags(restrictions.fixedParameters!).has(flag)
+    fixedFlags(fixedParametersFor(restrictions.fixedParameters, backend)).has(
+      flag
+    )
   );
 };
 

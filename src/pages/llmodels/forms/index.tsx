@@ -3,6 +3,7 @@ import { PageActionType } from '@/config/types';
 import { ProviderValueMap } from '@/pages/cluster-management/config';
 import {
   applyFixedParameters,
+  fixedParametersFor,
   hasFixedParameters,
   normalizeParameterRows,
   useConsoleRestrictions
@@ -584,12 +585,13 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
           : role
       );
     }
-    // Parameters an administrator fixed ride along with every engine,
-    // whatever the form held (an edited or copied model may predate them).
+    // Parameters an administrator fixed for the engine ride along, whatever
+    // the form held (an edited or copied model may predate them). A role
+    // without its own engine runs the model's.
     if (hasFixedParameters(restrictions)) {
       allValues.backend_parameters = applyFixedParameters(
         allValues.backend_parameters,
-        restrictions.fixedParameters
+        fixedParametersFor(restrictions.fixedParameters, allValues.backend)
       );
       allValues.roles = allValues.roles?.map((role: any) =>
         role?.name !== RoleValueMap.Router &&
@@ -598,7 +600,10 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
               ...role,
               backend_parameters: applyFixedParameters(
                 role.backend_parameters,
-                restrictions.fixedParameters
+                fixedParametersFor(
+                  restrictions.fixedParameters,
+                  role.backend || allValues.backend
+                )
               )
             }
           : role

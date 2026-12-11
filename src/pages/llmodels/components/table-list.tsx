@@ -8,6 +8,7 @@ import useOpenPlayground from '@/pages/model-routes/hooks/use-open-playground';
 import useGranfanaLink from '@/pages/resources/hooks/use-grafana-link';
 import {
   disableRemoteSources,
+  isRemoteSource,
   useConsoleRestrictions
 } from '@/plugins/console-restrictions';
 import { handleBatchRequest } from '@/utils';
@@ -566,6 +567,12 @@ const Models: React.FC<ModelsProps> = ({
   const restrictions = useConsoleRestrictions();
 
   const handleClickDropdown = (item: any) => {
+    // Greyed out in the menu; other entry points (the empty state, a
+    // remembered source) end here too.
+    if (restrictions.remoteModelSources && isRemoteSource(item.key)) {
+      if (restrictions.reason) message.warning(restrictions.reason);
+      return;
+    }
     if (item.key === 'catalog') {
       navigate('/models/catalog');
       return;
@@ -676,7 +683,13 @@ const Models: React.FC<ModelsProps> = ({
       subTitle: intl.formatMessage({ id: 'noresult.deployments.subTitle' }),
       noFoundText: intl.formatMessage({ id: 'noresult.mymodels.nofound' }),
       buttonText: intl.formatMessage({ id: 'models.table.button.deploy' }),
-      onClick: () => handleClickDropdown({ key: 'catalog' })
+      // Remote sources unavailable: deploy from a local path instead.
+      onClick: () =>
+        handleClickDropdown({
+          key: restrictions.remoteModelSources
+            ? modelSourceMap.local_path_value
+            : 'catalog'
+        })
     }
   });
 
