@@ -179,12 +179,17 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     notifyValuesChange({});
   };
 
-  const handleBackToVersion = (e: React.MouseEvent) => {
-    // The label wrapper focuses its control on click.
-    e.stopPropagation();
+  // Back to version mode: drop the custom image and its command.
+  const clearImageFields = () => {
     setImageModePicked(false);
     form.setFieldValue(path('image_name'), null);
     form.setFieldValue(path('run_command'), null);
+  };
+
+  const handleBackToVersion = (e: React.MouseEvent) => {
+    // The label wrapper focuses its control on click.
+    e.stopPropagation();
+    clearImageFields();
     notifyValuesChange({});
   };
 
@@ -363,9 +368,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
       form.setFieldValue(path('backend_version'), null);
     }
     if (clearImage) {
-      setImageModePicked(false);
-      form.setFieldValue(path('image_name'), null);
-      form.setFieldValue(path('run_command'), null);
+      clearImageFields();
     }
     notifyValuesChange({});
   };
@@ -400,9 +403,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
           await handleOnBackendChange(pinnedPair.backend, option);
         }
         // A pinned version replaces any image the form was opened with.
-        setImageModePicked(false);
-        form.setFieldValue(path('image_name'), null);
-        form.setFieldValue(path('run_command'), null);
+        clearImageFields();
         form.setFieldValue(path('backend_version'), pinnedPair.version);
         notifyValuesChange({});
       } finally {
@@ -484,7 +485,7 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
     // version, nor one outside the backend/version allow-list. Nobody can
     // use a backend whose versions all target accelerators missing here,
     // unless it is the one already stored.
-    const lockCustom = (option: any) =>
+    const lockOption = (option: any) =>
       (option.value !== backend &&
         !hasRunnableVersion(option.versions, availableFrameworks)) ||
       (restrictions.customImages &&
@@ -498,12 +499,12 @@ const BackendFields: React.FC<BackendFieldsProps> = ({ namePrefix }) => {
         ? { ...option, disabled: true }
         : option;
     if (backendOptions.length === 1) {
-      return backendOptions[0].options.map(lockCustom);
+      return backendOptions[0].options.map(lockOption);
     }
     return backendOptions.map((group: any) =>
       group.options
-        ? { ...group, options: group.options.map(lockCustom) }
-        : lockCustom(group)
+        ? { ...group, options: group.options.map(lockOption) }
+        : lockOption(group)
     );
   }, [backend, backendOptions, gpuOptions, restrictions]);
 

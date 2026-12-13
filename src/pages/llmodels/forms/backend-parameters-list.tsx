@@ -245,9 +245,7 @@ const BackendParametersList: React.FC<BackendParametersListProps> = ({
     if (restrictions.normalizeParameters) {
       const current = form.getFieldValue(path('backend_parameters')) || [];
       const tidy = normalizeParameterRows(current);
-      const next = fixedParameters.length
-        ? applyFixedParameters(tidy, fixedParameters)
-        : tidy;
+      const next = applyFixedParameters(tidy, fixedParameters);
       if (!_.isEqual(next, current)) {
         form.setFieldValue(path('backend_parameters'), next);
         form

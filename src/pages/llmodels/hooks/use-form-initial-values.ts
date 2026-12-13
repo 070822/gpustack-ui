@@ -250,7 +250,7 @@ export const useGenerateWorkerOptions = () => {
         // deploy-from-model-file cluster picker, so a GPU Service cluster
         // must not appear here either.
         gpu_instance_enabled: false,
-        // Own-org clusters only. Feeds the deploy-from-model-file cluster
+        // Own-org clusters. Feeds the deploy-from-model-file cluster
         // picker, which must not offer another org's cluster (e.g. the
         // Default org's "shared with everyone" clusters). The worker
         // cascader on this page is already own-org via the owner-scoped
@@ -327,7 +327,7 @@ export default function useFormInitialValues() {
         // is the deploy target for both GPU sources: whole cards and the
         // sliced GPUs its operator publishes as InstanceTypes.
         gpu_instance_enabled: false,
-        // Only clusters owned by the current org. Drops cross-org grants
+        // Clusters owned by the current org. Drops cross-org grants
         // (e.g. the Default org's "shared with everyone" clusters) so a
         // tenant can't deploy onto another org's infrastructure. Platform
         // admin in the "All" view bypasses this and is scoped instead by
